@@ -1,5 +1,7 @@
 # FormPulse: AI Workout Rep Counter & Form Checker
 
+> **Browser app:** a Next.js version that runs entirely in the browser lives in [`web/`](web/README.md).
+
 A real-time rep counter and biomechanical form checker built on pose
 estimation. It finds 33 body landmarks with **MediaPipe Pose** (pre-trained
 BlazePose, fast on CPU), smooths them with a **One-Euro filter**, measures
