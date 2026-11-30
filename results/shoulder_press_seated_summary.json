@@ -1,0 +1,54 @@
+{
+  "exercise_type": "SHOULDER_PRESS",
+  "valid_reps": 5,
+  "partial_reps": 0,
+  "good_form_reps": 5,
+  "avg_rom_deg": 61.09,
+  "avg_tempo_sec": 1.65,
+  "time_under_tension_sec": 8.24,
+  "form_score": 100.0,
+  "fault_breakdown": {},
+  "reps": [
+    {
+      "number": 1,
+      "valid": true,
+      "extreme_angle": 170.1,
+      "rom_deg": 75.8,
+      "duration_s": 1.4,
+      "faults": []
+    },
+    {
+      "number": 2,
+      "valid": true,
+      "extreme_angle": 156.6,
+      "rom_deg": 55.6,
+      "duration_s": 1.6,
+      "faults": []
+    },
+    {
+      "number": 3,
+      "valid": true,
+      "extreme_angle": 156.8,
+      "rom_deg": 58.4,
+      "duration_s": 1.56,
+      "faults": []
+    },
+    {
+      "number": 4,
+      "valid": true,
+      "extreme_angle": 163.1,
+      "rom_deg": 58.2,
+      "duration_s": 2.04,
+      "faults": []
+    },
+    {
+      "number": 5,
+      "valid": true,
+      "extreme_angle": 158.9,
+      "rom_deg": 57.5,
+      "duration_s": 1.64,
+      "faults": []
+    }
+  ],
+  "form_events": []
+}

@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 *.mp4
 *.csv
+!results/*.mp4

@@ -5,6 +5,7 @@ Examples:
     python main.py -e squat -s my_squats.mp4 -o annotated.mp4 --summary-json set.json
     python main.py -e pushup -s clip.webm --no-display --log-csv angles.csv
     python main.py -e press --voice                          # spoken form cues
+    python main.py -e rom -s stretch.mp4 -o rom.mp4          # range of motion only
 
 Keys while the window is open:
     q / Esc  quit (prints the set summary)      r  reset the set
@@ -23,6 +24,7 @@ import cv2
 from fitspot.exercises import EXERCISES
 from fitspot.overlay import draw_hud, draw_skeleton
 from fitspot.pose import PoseEstimator
+from fitspot.rom import RomTracker, draw_rom_panel
 from fitspot.voice import VoiceCoach
 
 KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord("4"): "press", ord("5"): "lunge"}
@@ -30,7 +32,8 @@ KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord(
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="AI workout rep counter and form checker")
-    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES), default="squat")
+    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES) + ["rom"], default="squat",
+                   help="exercise to count, or 'rom' to just measure joint range of motion")
     p.add_argument("--source", "-s", default="0",
                    help="webcam index (0, 1, ...) or path to a video file (.mp4, .webm, ...)")
     p.add_argument("--output", "-o", help="save the annotated video to this .mp4 path")
@@ -74,12 +77,64 @@ def print_summary(summary: dict, name: str) -> None:
             print(f"    {code:22s} x{n}")
 
 
+def run_rom(args, cap, is_cam, fps_in) -> int:
+    """Range-of-motion mode: skeleton + per-joint angle min/max, no rep counting."""
+    tracker = RomTracker(use_3d=args.angles == "3d")
+    writer, frame_idx = None, 0
+    t0 = last = time.perf_counter()
+    fps = None
+    with PoseEstimator(args.model, smooth=not args.no_smoothing) as estimator:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            if is_cam and not args.no_mirror:
+                frame = cv2.flip(frame, 1)
+            ts_ms = (time.perf_counter() - t0) * 1000 if is_cam else frame_idx * 1000.0 / fps_in
+            pose = estimator.process(frame, int(ts_ms))
+            tracker.update(pose)
+            if pose is not None:
+                draw_skeleton(frame, pose)
+            now = time.perf_counter()
+            inst = 1.0 / max(now - last, 1e-6)
+            fps = inst if fps is None else 0.9 * fps + 0.1 * inst
+            last = now
+            draw_rom_panel(frame, tracker, fps)
+            if args.output:
+                if writer is None:
+                    h, w = frame.shape[:2]
+                    writer = cv2.VideoWriter(args.output, cv2.VideoWriter_fourcc(*"mp4v"),
+                                             fps_in, (w, h))
+                writer.write(frame)
+            if not args.no_display:
+                cv2.imshow("FormPulse", frame)
+                if (cv2.waitKey(1) & 0xFF) in (ord("q"), 27):
+                    break
+            frame_idx += 1
+    cap.release()
+    if writer:
+        writer.release()
+    if not args.no_display:
+        cv2.destroyAllWindows()
+    summary = tracker.summary()
+    print("\n=== Range of motion summary (degrees) ===")
+    for k, v in summary["joints"].items():
+        print(f"  {k:16s} min {v['min_deg']:6.1f}  max {v['max_deg']:6.1f}  range {v['range_deg']:6.1f}")
+    if args.summary_json:
+        with open(args.summary_json, "w") as f:
+            json.dump(summary, f, indent=2)
+        print(f"Summary written to {args.summary_json}")
+    return 0
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     cap, is_cam = open_source(args.source, args.width, args.height)
     fps_in = cap.get(cv2.CAP_PROP_FPS) or 30.0
     if fps_in <= 1 or fps_in > 240:
         fps_in = 30.0
+    if args.exercise == "rom":
+        return run_rom(args, cap, is_cam, fps_in)
 
     def new_exercise(key):
         return EXERCISES[key](side=args.side, use_3d=args.angles == "3d")
@@ -98,6 +153,7 @@ def main(argv=None) -> int:
     t0 = time.perf_counter()
     last, fps = t0, None
     frame_idx = 0
+    ts_ms = 0.0
     with PoseEstimator(args.model, smooth=not args.no_smoothing) as estimator:
         while True:
             ok, frame = cap.read()
@@ -159,6 +215,9 @@ def main(argv=None) -> int:
     if not args.no_display:
         cv2.destroyAllWindows()
 
+    if exercise.finish(ts_ms if frame_idx else 0) == "rep":
+        rec = exercise.counter.last_record
+        print(f"[end] rep cut off by the end of the video counted: ROM {rec.rom_deg:.0f} deg")
     summary = exercise.summary()
     print_summary(summary, exercise.name)
     if args.summary_json:

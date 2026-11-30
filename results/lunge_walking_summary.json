@@ -1,0 +1,54 @@
+{
+  "exercise_type": "LUNGE",
+  "valid_reps": 5,
+  "partial_reps": 0,
+  "good_form_reps": 5,
+  "avg_rom_deg": 64.93,
+  "avg_tempo_sec": 0.67,
+  "time_under_tension_sec": 3.37,
+  "form_score": 100.0,
+  "fault_breakdown": {},
+  "reps": [
+    {
+      "number": 1,
+      "valid": true,
+      "extreme_angle": 85.7,
+      "rom_deg": 79.2,
+      "duration_s": 0.63,
+      "faults": []
+    },
+    {
+      "number": 2,
+      "valid": true,
+      "extreme_angle": 109.9,
+      "rom_deg": 53.6,
+      "duration_s": 0.73,
+      "faults": []
+    },
+    {
+      "number": 3,
+      "valid": true,
+      "extreme_angle": 100.6,
+      "rom_deg": 66.4,
+      "duration_s": 0.57,
+      "faults": []
+    },
+    {
+      "number": 4,
+      "valid": true,
+      "extreme_angle": 103.8,
+      "rom_deg": 62.8,
+      "duration_s": 0.83,
+      "faults": []
+    },
+    {
+      "number": 5,
+      "valid": true,
+      "extreme_angle": 102.4,
+      "rom_deg": 62.6,
+      "duration_s": 0.6,
+      "faults": []
+    }
+  ],
+  "form_events": []
+}
