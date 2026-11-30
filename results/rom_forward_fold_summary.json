@@ -1,0 +1,46 @@
+{
+  "exercise_type": "ROM",
+  "frames_tracked": 161,
+  "joints": {
+    "left elbow": {
+      "min_deg": 174.7,
+      "max_deg": 179.3,
+      "range_deg": 4.6
+    },
+    "left hip": {
+      "min_deg": 49.0,
+      "max_deg": 62.5,
+      "range_deg": 13.6
+    },
+    "left knee": {
+      "min_deg": 152.3,
+      "max_deg": 169.0,
+      "range_deg": 16.7
+    },
+    "left shoulder": {
+      "min_deg": 101.5,
+      "max_deg": 110.9,
+      "range_deg": 9.4
+    },
+    "right elbow": {
+      "min_deg": 147.4,
+      "max_deg": 166.9,
+      "range_deg": 19.5
+    },
+    "right hip": {
+      "min_deg": 51.7,
+      "max_deg": 80.1,
+      "range_deg": 28.4
+    },
+    "right knee": {
+      "min_deg": 121.7,
+      "max_deg": 144.3,
+      "range_deg": 22.6
+    },
+    "right shoulder": {
+      "min_deg": 94.2,
+      "max_deg": 114.1,
+      "range_deg": 19.9
+    }
+  }
+}

@@ -122,6 +122,13 @@ class RepCounter:
                 return self._complete(s, t_ms)
         return None
 
+    def finish(self, t_ms: float):
+        """End of input: count a rep that already reached full depth but was
+        cut off before returning to the start (e.g. the video ended)."""
+        if self.state in (BOTTOM, ASCENDING) and self._extreme <= self.bottom:
+            return self._complete(self.up + 1.0, t_ms)
+        return None
+
     def _complete(self, s, t_ms):
         valid = self._extreme <= self.bottom
         partial = not valid and self._extreme <= self.partial_max
@@ -316,6 +323,19 @@ class Exercise:
                         else WARNING if active else OK)
         return res
 
+    def finish(self, t_ms: float) -> str | None:
+        """Call when the input ends, so a final rep cut off mid-return still counts."""
+        event = self.counter.finish(t_ms)
+        if event == "rep":
+            rec = self.counter.last_record
+            rec.faults = list(self._rep_faults)
+            for code, f in self._rep_faults.items():
+                self.events.append(dict(rep_number=rec.number, fault_code=code,
+                                        severity=f.severity, timestamp_ms=int(t_ms)))
+            if not rec.faults:
+                self.good_reps += 1
+        return event
+
     # -- set metrics ----------------------------------------------------------
     def summary(self) -> dict:
         """Set summary, shaped like the spec's exercise_sets + form_events rows."""
@@ -428,8 +448,11 @@ class ShoulderPress(Exercise):
     joints = ("shoulder", "elbow", "wrist")
     extra_joints = ("hip",)
     decreasing = False   # elbow angle increases as you press up
-    # start (rack) < 95, engage > 110, lockout > 165, return < 140, partial >= 140
-    thresholds = (95.0, 110.0, 165.0, 140.0, 140.0)
+    # start (rack) < 118, engage > 125, lockout > 150, return < 135, partial >= 140.
+    # Tuned on real footage: MediaPipe's 3D elbow angle reads ~100-110 deg at
+    # the rack and ~155-165 deg at a full lockout, especially from the front,
+    # so the spec's 95/165 never triggered.
+    thresholds = (118.0, 125.0, 150.0, 135.0, 140.0)
     partial_fault = Fault("INCOMPLETE_LOCKOUT", "Lock out fully overhead", CRITICAL)
     start_msg = "Side-on, weights at shoulder height"
 

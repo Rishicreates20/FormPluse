@@ -16,13 +16,17 @@ exercise scope). Everything runs locally; no video leaves your machine.
 
 ## Exercises (MVP v1.0 + lunge)
 
+Plus a `rom` mode for stretches and mobility work: no reps, just live and
+min/max angles for both shoulders, elbows, hips and knees.
+
+
 | Exercise (`-e`) | Rep angle | Thresholds | Form checks (fault code) |
 |---|---|---|---|
 | `squat` | knee (hip-knee-ankle) | start > 160°, bottom <= 95°, partial 95-125° | depth (`SHALLOW_DEPTH`), forward torso lean (`FORWARD_LEAN`), knee cave / valgus, front view (`KNEE_VALGUS`) |
 | `pushup` | elbow (shoulder-elbow-wrist) | start > 160°, bottom <= 90°, partial 90-120° | chest depth (`SHALLOW_DEPTH`), hip sag (`HIP_SAG`), pike (`HIP_PIKE`) from shoulder-hip-ankle deviating from 180° |
 | `curl` | elbow (shoulder-elbow-wrist) | full extension > 160°, contraction < 45° | contraction (`INCOMPLETE_CONTRACTION`), upper-arm swing / elbow x-drift (`ELBOW_DRIFT`), torso swing (`BODY_SWING`) |
 | `lunge` (static or walking, either leg) | smaller of the two knee angles | start > 150°, bottom <= 115°, partial 115-130° (3D) | depth (`SHALLOW_DEPTH`), torso lean (`TORSO_LEAN`), front-knee cave, front/back view (`KNEE_VALGUS`) |
-| `press` (shoulder press) | elbow (shoulder-elbow-wrist), angle increases | rack < 95°, lockout > 165° | overhead lockout (`INCOMPLETE_LOCKOUT`), lumbar hyperextension / leaning back (`LUMBAR_HYPEREXTENSION`) |
+| `press` (shoulder press) | elbow (shoulder-elbow-wrist), angle increases | rack < 118°, lockout > 150° (tuned on real footage, see Results) | overhead lockout (`INCOMPLETE_LOCKOUT`), lumbar hyperextension / leaning back (`LUMBAR_HYPEREXTENSION`) |
 
 ## How it works
 
@@ -121,7 +125,7 @@ Options:
 
 | Flag | Meaning |
 |---|---|
-| `-e, --exercise` | `squat`, `pushup`, `curl`, `press` or `lunge` |
+| `-e, --exercise` | `squat`, `pushup`, `curl`, `press`, `lunge`, or `rom` (range of motion only, no reps) |
 | `-s, --source` | webcam index (`0`, `1`, ...) or a video path |
 | `-o, --output` | save the annotated video (.mp4) |
 | `--model` | `lite` (fastest), `full` (default) or `heavy` (most accurate) |
@@ -134,13 +138,32 @@ Options:
 | `--no-mirror` | don't mirror the webcam image |
 | `--no-display` | don't open a window |
 
-## Tested on real footage
+## Results on real footage
 
-A 12.5 s phone clip (1080x1920, filmed from behind) of walking dumbbell
-lunges: `python main.py -e lunge -s workout.mp4` counts **5 of 5 lunges**,
-0 false counts from the walking at the end, average ROM 65° (3D). The lunge
-thresholds were tuned on this clip: from behind a straight leg reads only
-~160-168° in 3D, so the start threshold is 150° rather than the squat's 160°.
+Annotated outputs are in [`results/`](results/): a compressed MP4 of the full
+clip, a GIF preview and the JSON summary for each.
+
+| Clip | Mode | Result |
+|---|---|---|
+| Walking dumbbell lunges, phone, filmed from behind (12.5 s) | `-e lunge` | **5 / 5 reps**, 0 false counts from walking, avg ROM 65°, form score 100 |
+| Seated dumbbell shoulder press, front view (20.6 s) | `-e press` | **5 / 5 reps** (last one cut off by the clip end, counted at end of input), avg ROM 61°, form score 100 |
+| Seated forward fold stretch (6.4 s) | `-e rom` | hip angle down to 49-52°, i.e. a deep fold; no reps (it's a hold) |
+| Standing dowel shoulder mobility, 4K portrait (22.1 s) | `-e rom` | shoulder range 17° to 177° (left), 17° to 163° (right) |
+
+| Lunges | Shoulder press | Forward fold | Shoulder mobility |
+|---|---|---|---|
+| ![lunges](results/lunge_walking.gif) | ![press](results/shoulder_press_seated.gif) | ![fold](results/rom_forward_fold.gif) | ![mobility](results/rom_shoulder_mobility.gif) |
+
+Tuning learned from these clips:
+
+* From behind, a straight leg reads only ~160-168° in 3D, so the lunge start
+  threshold is 150° rather than the squat's 160°.
+* MediaPipe's 3D elbow angle reads ~100-110° at the rack and ~155-165° at a
+  full press lockout (front view), so the press uses rack < 118° and
+  lockout > 150° instead of the spec's 95° / 165°.
+* A rep that has reached full depth when the video ends is still counted.
+
+Reproduce, e.g.: `python main.py -e press -s press.mp4 -o out.mp4 --summary-json out.json`.
 
 ## Tips for good results
 

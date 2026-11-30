@@ -241,7 +241,7 @@ def press_pose(elbow_deg, lean_deg=0):
 def test_shoulder_press_lockout_and_lumbar():
     ex = ShoulderPress()
     full = list(range(80, 176, 5)) + list(range(175, 79, -5))
-    short = list(range(80, 156, 5)) + list(range(155, 79, -5))
+    short = list(range(80, 146, 5)) + list(range(145, 79, -5))
     run(ex, [press_pose(a) for a in full + short] + [press_pose(a, lean_deg=25) for a in full])
     s = ex.summary()
     assert s["valid_reps"] == 2 and s["partial_reps"] == 1 and s["good_form_reps"] == 1
@@ -319,3 +319,24 @@ def test_lunge_uses_the_more_bent_knee_either_leg():
     seq += [lunge_pose(a, "left") for a in cycle(175, 125, 5)]
     run(ex, seq)
     assert ex.reps == 2 and ex.partials == 1
+
+
+def test_rep_cut_off_at_end_of_video_still_counts():
+    ex = Squat()
+    run(ex, [squat_pose(a) for a in list(range(178, 85, -4)) + [100, 110]])
+    assert ex.reps == 0
+    assert ex.finish(5000) == "rep" and ex.reps == 1
+    ex2 = Squat()
+    run(ex2, [squat_pose(a) for a in list(range(178, 120, -4))])
+    assert ex2.finish(5000) is None and ex2.reps == 0
+
+
+def test_rom_tracker_records_min_max_per_joint():
+    from fitspot.rom import RomTracker
+    t = RomTracker(use_3d=False)
+    for a in (170, 120, 60, 150):
+        t.update(arm_pose(a))
+    elbow = t.summary()["joints"]["left elbow"]
+    assert elbow["min_deg"] == pytest.approx(60, abs=0.5)
+    assert elbow["max_deg"] == pytest.approx(170, abs=0.5)
+    assert t.update(None) == {}
