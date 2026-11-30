@@ -25,7 +25,7 @@ def draw_skeleton(frame: np.ndarray, pose: Pose, highlight_side: str | None = No
                   severity: str = OK, vis_thresh: float = 0.5) -> None:
     """Draw the 33-point wireframe. The tracked side is colored by form status:
     green = sound, amber = approaching a limit, red = active fault."""
-    scale = max(1, frame.shape[0] // 360)
+    scale = max(1, min(frame.shape[:2]) // 360)
     hl = set(SIDES[highlight_side].values()) if highlight_side else set()
     hl_color = SEVERITY_COLOR[severity]
     pts = pose.points.astype(int)
@@ -63,7 +63,7 @@ def draw_angle_arc(frame, a, b, c, angle, color, s=1.0):
 def draw_hud(frame: np.ndarray, exercise_name: str, reps: int, good_reps: int,
              partials: int, res: FrameResult, fps: float | None = None) -> None:
     h, w = frame.shape[:2]
-    s = h / 720.0  # scale relative to a 720p frame
+    s = min(h, w) / 720.0  # scale relative to a 720p frame (works for portrait too)
 
     # Top-left panel: exercise + counters.
     pw, ph = int(340 * s), int(150 * s)

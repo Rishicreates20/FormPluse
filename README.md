@@ -14,13 +14,14 @@ exercise scope). Everything runs locally; no video leaves your machine.
 
 ![Skeleton overlay with angle arc, rep counter and feedback banner](docs/demo_frame.jpg)
 
-## Exercises (MVP v1.0)
+## Exercises (MVP v1.0 + lunge)
 
 | Exercise (`-e`) | Rep angle | Thresholds | Form checks (fault code) |
 |---|---|---|---|
 | `squat` | knee (hip-knee-ankle) | start > 160°, bottom <= 95°, partial 95-125° | depth (`SHALLOW_DEPTH`), forward torso lean (`FORWARD_LEAN`), knee cave / valgus, front view (`KNEE_VALGUS`) |
 | `pushup` | elbow (shoulder-elbow-wrist) | start > 160°, bottom <= 90°, partial 90-120° | chest depth (`SHALLOW_DEPTH`), hip sag (`HIP_SAG`), pike (`HIP_PIKE`) from shoulder-hip-ankle deviating from 180° |
 | `curl` | elbow (shoulder-elbow-wrist) | full extension > 160°, contraction < 45° | contraction (`INCOMPLETE_CONTRACTION`), upper-arm swing / elbow x-drift (`ELBOW_DRIFT`), torso swing (`BODY_SWING`) |
+| `lunge` (static or walking, either leg) | smaller of the two knee angles | start > 150°, bottom <= 115°, partial 115-130° (3D) | depth (`SHALLOW_DEPTH`), torso lean (`TORSO_LEAN`), front-knee cave, front/back view (`KNEE_VALGUS`) |
 | `press` (shoulder press) | elbow (shoulder-elbow-wrist), angle increases | rack < 95°, lockout > 165° | overhead lockout (`INCOMPLETE_LOCKOUT`), lumbar hyperextension / leaning back (`LUMBAR_HYPEREXTENSION`) |
 
 ## How it works
@@ -114,13 +115,13 @@ python main.py -e curl -s curls.webm -o out.mp4 --no-display
 ```
 
 Keys while the window is open: `q`/`Esc` quit, `r` reset the counter,
-`1` squat, `2` push-up, `3` curl, `4` shoulder press.
+`1` squat, `2` push-up, `3` curl, `4` shoulder press, `5` lunge.
 
 Options:
 
 | Flag | Meaning |
 |---|---|
-| `-e, --exercise` | `squat`, `pushup`, `curl` or `press` |
+| `-e, --exercise` | `squat`, `pushup`, `curl`, `press` or `lunge` |
 | `-s, --source` | webcam index (`0`, `1`, ...) or a video path |
 | `-o, --output` | save the annotated video (.mp4) |
 | `--model` | `lite` (fastest), `full` (default) or `heavy` (most accurate) |
@@ -132,6 +133,14 @@ Options:
 | `--log-csv` | per-frame angle, phase, reps and faults, for time-series analysis |
 | `--no-mirror` | don't mirror the webcam image |
 | `--no-display` | don't open a window |
+
+## Tested on real footage
+
+A 12.5 s phone clip (1080x1920, filmed from behind) of walking dumbbell
+lunges: `python main.py -e lunge -s workout.mp4` counts **5 of 5 lunges**,
+0 false counts from the walking at the end, average ROM 65° (3D). The lunge
+thresholds were tuned on this clip: from behind a straight leg reads only
+~160-168° in 3D, so the start threshold is 150° rather than the squat's 160°.
 
 ## Tips for good results
 

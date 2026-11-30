@@ -294,3 +294,28 @@ def test_voice_throttled_to_one_cue_per_3s(capsys):
     t[0] = 3.1
     assert v.say("Keep your chest up")
     assert v.spoken == ["Go lower", "Keep your chest up"]
+
+
+def test_lunge_uses_the_more_bent_knee_either_leg():
+    from fitspot.exercises import Lunge
+
+    def lunge_pose(front_deg, front="left"):
+        L, R = SIDES["left"], SIDES["right"]
+        pts = np.zeros((33, 2), np.float32)
+        vis = np.full(33, 0.99, np.float32)
+        for side, x in ((L, 280.0), (R, 320.0)):
+            pts[side["hip"]] = (x, 400)
+            pts[side["knee"]] = (x, 550)
+            pts[side["ankle"]] = (x, 700)
+            pts[side["shoulder"]] = (x, 150)
+        fs = SIDES[front]
+        knee = pts[fs["knee"]]
+        pts[fs["ankle"]] = knee + 150 * rotate(np.array([0.0, -1.0]), front_deg)
+        return Pose(pts, vis)
+
+    ex = Lunge(use_3d=False)
+    seq = [lunge_pose(a, "left") for a in cycle(175, 95, 5)]
+    seq += [lunge_pose(a, "right") for a in cycle(175, 95, 5)]
+    seq += [lunge_pose(a, "left") for a in cycle(175, 125, 5)]
+    run(ex, seq)
+    assert ex.reps == 2 and ex.partials == 1

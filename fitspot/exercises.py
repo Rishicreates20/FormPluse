@@ -439,9 +439,55 @@ class ShoulderPress(Exercise):
                        "LUMBAR_HYPEREXTENSION", "Don't arch your lower back")]
 
 
+class Lunge(Exercise):
+    """Lunges (static or walking), either leg leading.
+
+    The rep angle is the smaller of the two knee angles, i.e. the leg that is
+    bending most. Works side-on, front-on or from behind thanks to the 3D
+    world landmarks. Thresholds are lower than squats' because a straight leg
+    reads ~160-170 deg in 3D and the front knee only needs to reach ~90-110.
+    """
+    name, code = "Lunge", "LUNGE"
+    joints = ("hip", "knee", "ankle")
+    extra_joints = ("shoulder",)
+    thresholds = (150.0, 140.0, 115.0, 130.0, 130.0)
+    partial_fault = Fault("SHALLOW_DEPTH", "Shallow lunge: drop your back knee lower", CRITICAL)
+    start_msg = "Stand tall, feet under hips"
+
+    def _pick_side(self, pose):
+        legs = ("hip", "knee", "ankle")
+        vis = [pose.visibility[SIDES[s][n]] for s in SIDES for n in legs]
+        score = float(np.mean(vis))
+        if score < TRACK_VISIBILITY:
+            return None, score
+        side = min(SIDES, key=lambda s: Exercise._angle(self, pose, s))
+        return side, score
+
+    def check_form(self, pose, j, phase):
+        faults = [graded(angle_from_vertical(j["shoulder"], j["hip"]), 30,
+                         "TORSO_LEAN", "Keep your torso upright")]
+        # Front-knee valgus (front or back view): the front knee drifting
+        # towards the midline, away from the hip-ankle line.
+        L, R = SIDES["left"], SIDES["right"]
+        if phase in (DESCENDING, BOTTOM) and pose.visible(L["shoulder"], R["shoulder"], L["hip"], R["hip"]):
+            shoulder_w = abs(pose.xy(L["shoulder"])[0] - pose.xy(R["shoulder"])[0])
+            if shoulder_w > 0.5 * _torso_len(j):
+                mid_x = (pose.xy(L["hip"])[0] + pose.xy(R["hip"])[0]) / 2
+                hip, knee, ankle = j["hip"], j["knee"], j["ankle"]
+                if abs(ankle[1] - hip[1]) > 1:
+                    t = (knee[1] - hip[1]) / (ankle[1] - hip[1])
+                    line_x = hip[0] + t * (ankle[0] - hip[0])
+                    inward = (line_x - knee[0]) * (1 if line_x > mid_x else -1)
+                    leg = float(np.linalg.norm(ankle - hip)) or 1.0
+                    faults.append(graded(inward / leg, 0.12, "KNEE_VALGUS",
+                                         "Keep your front knee over your toes"))
+        return faults
+
+
 EXERCISES = {
     "squat": Squat,
     "pushup": PushUp,
     "curl": BicepCurl,
     "press": ShoulderPress,
+    "lunge": Lunge,
 }

@@ -8,7 +8,7 @@ Examples:
 
 Keys while the window is open:
     q / Esc  quit (prints the set summary)      r  reset the set
-    1 squat   2 push-up   3 curl   4 shoulder press
+    1 squat   2 push-up   3 curl   4 shoulder press   5 lunge
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from fitspot.overlay import draw_hud, draw_skeleton
 from fitspot.pose import PoseEstimator
 from fitspot.voice import VoiceCoach
 
-KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord("4"): "press"}
+KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord("4"): "press", ord("5"): "lunge"}
 
 
 def parse_args(argv=None):
