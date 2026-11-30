@@ -1,127 +1,213 @@
-"""Exercise logic: rep counting state machine + form rules.
+"""Exercise logic: repetition state machine, form fault engine and set metrics.
 
-Each exercise watches one "primary" joint angle (elbow for curls and push-ups,
-knee for squats). A rep is one full cycle:
+Rep state machine (FormPulse spec, squat example):
 
-    START (joint extended) -> TARGET (joint bent past the depth threshold) -> START
+    IDLE --(angle > up, landmarks visible)--> UP
+    UP --(angle < descend)--> DESCENDING            (track the extreme angle)
+    DESCENDING --(angle <= bottom)--> BOTTOM
+    BOTTOM --(angle > ascend)--> ASCENDING
+    ASCENDING --(angle > up)--> REP_COMPLETE -> UP
+        extreme <= bottom              -> valid rep
+        bottom < extreme <= partial_max -> partial rep ("Shallow depth")
 
-If the user starts a rep but returns to START without reaching TARGET, it is a
-*partial* rep: it is not counted and the user gets a depth cue instead.
+A rep that turns around before BOTTOM goes DESCENDING -> ASCENDING directly
+and is scored as partial (or ignored if it barely moved). Movements where the
+angle *increases* into the rep (shoulder press) use the same machine with the
+angle sign flipped.
 
-While a rep is in progress each exercise also runs form checks every frame.
-A fault only counts if it persists for a few frames (to ignore jitter), and a
-rep with any fault is counted but not marked as a "good" rep.
+Form faults use frame-counter debouncing: the counter goes up by one on each
+frame where the fault is seen and down by one otherwise; the fault is active
+while the counter is >= 8 (about 250 ms at 30 FPS).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .geometry import EMA, angle_from_vertical, joint_angle
+import numpy as np
+
+from .geometry import angle_from_vertical, joint_angle
 from .pose import SIDES, Pose
 
-# ---------------------------------------------------------------------------
-# Rep counter (pure state machine over an angle stream, easy to unit test)
-# ---------------------------------------------------------------------------
+# Rep phases
+IDLE, UP, DESCENDING, BOTTOM, ASCENDING = "IDLE", "UP", "DESCENDING", "BOTTOM", "ASCENDING"
+REP_COMPLETE = "REP_COMPLETE"
 
-WAITING, START, MOVING, TARGET = "waiting", "start", "moving", "target"
+# Severities
+OK, WARNING, CRITICAL = "OK", "WARNING", "CRITICAL"
 
-
-class RepCounter:
-    """Counts reps for movements where the joint angle *decreases* into the rep.
-
-    start_thresh:  angle >= this means "back in the starting position"
-    target_thresh: angle <= this means "reached full depth / full contraction"
-    engage:        how far below start_thresh the angle must drop before we
-                   consider a rep to have started (hysteresis against jitter)
-    """
-
-    def __init__(self, start_thresh: float, target_thresh: float, engage: float = 20.0):
-        assert start_thresh > target_thresh
-        self.start_thresh = start_thresh
-        self.target_thresh = target_thresh
-        self.engage = engage
-        self.state = WAITING
-        self.reps = 0
-        self.partials = 0
-        self.rep_min = 180.0
-
-    def progress(self, angle: float) -> float:
-        """0.0 at the start position, 1.0 at full depth."""
-        p = (self.start_thresh - angle) / (self.start_thresh - self.target_thresh)
-        return max(0.0, min(1.0, p))
-
-    def update(self, angle: float) -> str | None:
-        """Feed one smoothed angle. Returns "rep", "partial", "started" or None."""
-        if angle != angle:  # NaN
-            return None
-        s = self.state
-        if s == WAITING:
-            # Wait until the user gets into the start position once.
-            if angle >= self.start_thresh:
-                self.state = START
-            return None
-        if s == START:
-            if angle < self.start_thresh - self.engage:
-                self.state, self.rep_min = MOVING, angle
-                return "started"
-            return None
-        self.rep_min = min(self.rep_min, angle)
-        if s == MOVING:
-            if angle <= self.target_thresh:
-                self.state = TARGET
-            elif angle >= self.start_thresh:
-                self.state = START
-                self.partials += 1
-                return "partial"
-            return None
-        if s == TARGET and angle >= self.start_thresh:
-            self.state = START
-            self.reps += 1
-            return "rep"
-        return None
+DEBOUNCE_FRAMES = 8
+START_VISIBILITY = 0.75   # landmark confidence needed to leave IDLE
+TRACK_VISIBILITY = 0.5    # landmark confidence needed to keep tracking
 
 
 # ---------------------------------------------------------------------------
-# Exercises
+# Repetition FSM
 # ---------------------------------------------------------------------------
 
 @dataclass
+class RepRecord:
+    number: int            # rep number among valid reps (0 for partials)
+    valid: bool
+    extreme_angle: float   # deepest angle reached (min for squats, max for press)
+    rom_deg: float         # range of motion: start angle -> extreme angle
+    duration_s: float      # time under tension for this rep
+    t_end_ms: int
+    faults: list = field(default_factory=list)
+
+
+class RepCounter:
+    """Finite state machine over one joint angle.
+
+    Thresholds are given in plain angle degrees. For decreasing movements
+    (squat, push-up, curl) they satisfy up > descend > ascend > bottom; for
+    increasing movements (press) pass decreasing=False and the reverse order.
+    """
+
+    def __init__(self, up, descend, bottom, ascend, partial_max, decreasing=True,
+                 rebound=15.0):
+        self.sign = 1.0 if decreasing else -1.0
+        sg = self.sign
+        self.up, self.descend, self.bottom = sg * up, sg * descend, sg * bottom
+        self.ascend, self.partial_max = sg * ascend, sg * partial_max
+        assert self.up > self.descend > self.bottom and self.ascend > self.bottom
+        self.rebound = rebound
+        self.state = IDLE
+        self.reps = 0
+        self.partials = 0
+        self.records: list[RepRecord] = []
+        self._peak = None      # most extended value while UP (signed space)
+        self._extreme = None   # deepest value during the rep (signed space)
+        self._t_start = 0.0
+        self.last_record: RepRecord | None = None
+
+    def progress(self, angle: float) -> float:
+        """0.0 at the start position, 1.0 at full depth."""
+        s = self.sign * angle
+        return float(np.clip((self.up - s) / (self.up - self.bottom), 0.0, 1.0))
+
+    def update(self, angle: float, t_ms: float = 0.0, visible_for_start: bool = True):
+        """Feed one angle sample. Returns "started", "rep", "partial", "aborted" or None."""
+        if angle != angle:  # NaN
+            return None
+        s = self.sign * angle
+        st = self.state
+        if st == IDLE:
+            if s > self.up and visible_for_start:
+                self.state, self._peak = UP, s
+            return None
+        if st == UP:
+            self._peak = max(self._peak, s)
+            if s < self.descend:
+                self.state, self._extreme, self._t_start = DESCENDING, s, t_ms
+                return "started"
+            return None
+
+        self._extreme = min(self._extreme, s)
+        if st == DESCENDING:
+            if s <= self.bottom:
+                self.state = BOTTOM
+            elif s > self._extreme + self.rebound:
+                self.state = ASCENDING     # turned around before reaching depth
+            return None
+        if st == BOTTOM:
+            if s > self.ascend:
+                self.state = ASCENDING
+            return None
+        if st == ASCENDING:
+            if s <= self.bottom:
+                self.state = BOTTOM
+            elif s < self._extreme + self.rebound * 0.3 and s < self.descend:
+                self.state = DESCENDING    # went back down again
+            elif s > self.up:
+                return self._complete(s, t_ms)
+        return None
+
+    def _complete(self, s, t_ms):
+        valid = self._extreme <= self.bottom
+        partial = not valid and self._extreme <= self.partial_max
+        rec = RepRecord(
+            number=0, valid=valid, extreme_angle=self.sign * self._extreme,
+            rom_deg=abs(self._peak - self._extreme),
+            duration_s=max(0.0, (t_ms - self._t_start) / 1000.0), t_end_ms=int(t_ms))
+        self.state, self._peak = UP, s
+        if valid:
+            self.reps += 1
+            rec.number = self.reps
+        elif partial:
+            self.partials += 1
+        else:
+            return "aborted"
+        self.records.append(rec)
+        self.last_record = rec
+        return "rep" if valid else "partial"
+
+
+# ---------------------------------------------------------------------------
+# Form faults
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Fault:
+    code: str        # e.g. "KNEE_VALGUS"
+    message: str     # short cue shown on screen / spoken
+    severity: str    # WARNING (amber) or CRITICAL (red)
+
+
+def graded(value: float, limit: float, code: str, message: str, warn_ratio: float = 0.8):
+    """Fault if value exceeds limit (CRITICAL), or is close to it (WARNING)."""
+    if value != value:
+        return None
+    if value > limit:
+        return Fault(code, message, CRITICAL)
+    if value > warn_ratio * limit:
+        return Fault(code, message, WARNING)
+    return None
+
+
+@dataclass
 class FrameResult:
-    angle: float | None = None           # smoothed primary angle
-    angle_joint: tuple | None = None     # (x, y) where to draw the angle label
+    angle: float | None = None           # primary joint angle (degrees)
+    angle_joints: tuple | None = None    # 2D (a, b, c) points of the primary joint
     side: str | None = None
-    phase: str = WAITING
+    phase: str = IDLE
     progress: float = 0.0
-    faults: list[str] = field(default_factory=list)   # active form faults this frame
-    event: str | None = None             # "rep" / "partial" / "started" / None
-    message: str = ""                    # main feedback line to show
-    message_ok: bool = True              # green (True) vs red (False)
-    visible: bool = True                 # were the needed joints visible?
+    faults: list = field(default_factory=list)   # active (debounced) Fault objects
+    severity: str = OK                   # worst active severity
+    event: str | None = None             # "started" / "rep" / "partial" / "aborted"
+    message: str = ""                    # main feedback line
+    message_severity: str = OK
+    visible: bool = True
+    new_cues: list = field(default_factory=list)  # messages worth speaking this frame
 
 
 class Exercise:
     name = "exercise"
-    joints = ("shoulder", "elbow", "wrist")       # primary angle: a-b-c, angle at b
-    extra_joints: tuple = ()                       # also needed for form checks
-    start_thresh, target_thresh = 160.0, 90.0
-    partial_msg = "Go through the full range of motion"
+    code = "EXERCISE"
+    joints = ("shoulder", "elbow", "wrist")   # primary angle a-b-c, vertex b
+    extra_joints: tuple = ()                   # also needed for form checks
+    decreasing = True
+    # up, descend, bottom, ascend, partial_max
+    thresholds = (160.0, 150.0, 95.0, 120.0, 125.0)
+    partial_fault = Fault("SHALLOW_DEPTH", "Shallow depth: go lower", CRITICAL)
     start_msg = "Get into the start position"
-    fault_frames = 4          # a fault must persist this many frames to count
-    message_hold = 45         # frames to keep a rep message on screen (~1.5 s)
+    message_hold_ms = 1500
 
-    def __init__(self, side: str = "auto"):
+    def __init__(self, side: str = "auto", use_3d: bool = True):
         self.side_pref = side
-        self.counter = RepCounter(self.start_thresh, self.target_thresh)
-        self.smoothers = {s: EMA(0.5) for s in SIDES}
-        self.good_reps = 0
-        self._fault_streak: dict[str, int] = {}
-        self._rep_faults: set[str] = set()
-        self._msg, self._msg_ok, self._msg_ttl = "", True, 0
+        self.use_3d = use_3d
+        up, de, bo, asc, pm = self.thresholds
+        self.counter = RepCounter(up, de, bo, asc, pm, decreasing=self.decreasing)
         self._side = None
+        self._fault_counter: dict[Fault, int] = {}
+        self._active: set[Fault] = set()
+        self._rep_faults: dict[str, Fault] = {}
+        self._msg, self._msg_sev, self._msg_until = "", OK, -1.0
+        self.events: list[dict] = []   # form_events rows (see summary())
+        self.good_reps = 0
 
-    # -- per-exercise hooks -------------------------------------------------
-    def check_form(self, pose: Pose, j: dict, phase: str) -> list[str]:
-        """Return raw (undebounced) faults for this frame."""
+    # -- per-exercise hook --------------------------------------------------
+    def check_form(self, pose: Pose, j: dict, phase: str) -> list:
+        """Return raw (undebounced) Fault objects for this frame."""
         return []
 
     # -- helpers --------------------------------------------------------------
@@ -129,150 +215,233 @@ class Exercise:
     def reps(self) -> int:
         return self.counter.reps
 
-    def _pick_side(self, pose: Pose) -> str | None:
+    @property
+    def partials(self) -> int:
+        return self.counter.partials
+
+    def _pick_side(self, pose: Pose):
         needed = self.joints + self.extra_joints
         candidates = [self.side_pref] if self.side_pref in SIDES else list(SIDES)
         best, best_score = None, -1.0
         for s in candidates:
-            idx = [SIDES[s][n] for n in needed]
-            score = float(min(pose.visibility[i] for i in idx))
-            # Small bonus for the current side to avoid flip-flopping.
+            score = float(min(pose.visibility[SIDES[s][n]] for n in needed))
             if s == self._side:
-                score += 0.05
+                score += 0.05   # avoid flip-flopping between sides
             if score > best_score:
                 best, best_score = s, score
-        return best if best_score >= 0.5 else None
+        return (best, best_score) if best_score >= TRACK_VISIBILITY else (None, best_score)
 
-    def _set_message(self, text: str, ok: bool, hold: int | None = None):
-        self._msg, self._msg_ok = text, ok
-        self._msg_ttl = self.message_hold if hold is None else hold
+    def _angle(self, pose: Pose, side: str) -> float:
+        ids = [SIDES[side][n] for n in self.joints]
+        src = pose.world if (self.use_3d and pose.world is not None) else pose.points
+        return joint_angle(*(src[i] for i in ids))
+
+    def _show(self, text, severity, t_ms):
+        self._msg, self._msg_sev, self._msg_until = text, severity, t_ms + self.message_hold_ms
 
     # -- main entry point ---------------------------------------------------
-    def update(self, pose: Pose | None) -> FrameResult:
+    def update(self, pose: Pose | None, t_ms: float = 0.0) -> FrameResult:
         res = FrameResult(phase=self.counter.state)
-        side = self._pick_side(pose) if pose is not None else None
+        side, score = self._pick_side(pose) if pose is not None else (None, 0.0)
         if side is None:
             res.visible = False
-            res.message, res.message_ok = "Move so your whole body side is visible", False
+            res.message, res.message_severity = "Move so your whole body side is visible", WARNING
             return res
-        if side != self._side and self._side is not None:
-            self.smoothers[side].reset()
         self._side = side
         j = {name: pose.xy(i) for name, i in SIDES[side].items()}
 
-        a, b, c = (j[n] for n in self.joints)
-        angle = self.smoothers[side].update(joint_angle(a, b, c))
-        event = self.counter.update(angle)
-
-        # Debounced form faults (only while a rep is in progress).
+        angle = self._angle(pose, side)
+        event = self.counter.update(angle, t_ms, visible_for_start=score >= START_VISIBILITY)
         phase = self.counter.state
-        raw = self.check_form(pose, j, phase) if phase in (MOVING, TARGET) else []
-        active = []
-        for f in set(raw) | set(self._fault_streak):
-            self._fault_streak[f] = self._fault_streak.get(f, 0) + 1 if f in raw else 0
-            if self._fault_streak[f] >= self.fault_frames:
-                active.append(f)
-                self._rep_faults.add(f)
-        self._fault_streak = {k: v for k, v in self._fault_streak.items() if v > 0}
+        in_rep = phase in (DESCENDING, BOTTOM, ASCENDING)
 
+        # Debounced fault engine.
+        raw = set(f for f in self.check_form(pose, j, phase) if f) if phase != IDLE else set()
+        for f in raw | set(self._fault_counter):
+            c = self._fault_counter.get(f, 0)
+            self._fault_counter[f] = c + 1 if f in raw else max(0, c - 1)
+        self._fault_counter = {f: c for f, c in self._fault_counter.items() if c > 0}
+        active = {f for f, c in self._fault_counter.items() if c >= DEBOUNCE_FRAMES}
+        for f in active - self._active:
+            res.new_cues.append(f.message if f.severity == CRITICAL else None)
+        res.new_cues = [m for m in res.new_cues if m]
+        self._active = active
+        if in_rep or event in ("rep", "partial"):
+            for f in active:
+                if f.severity == CRITICAL:
+                    self._rep_faults.setdefault(f.code, f)
+
+        # Rep events.
         if event == "started":
-            self._rep_faults = set(active)
-        elif event == "rep":
-            if self._rep_faults:
-                self._set_message(f"Rep {self.reps}: " + sorted(self._rep_faults)[0], ok=False)
-            else:
+            self._rep_faults = {f.code: f for f in active if f.severity == CRITICAL}
+        elif event in ("rep", "partial"):
+            rec = self.counter.last_record
+            faults = list(self._rep_faults.values())
+            if event == "partial":
+                faults.append(self.partial_fault)
+            rec.faults = [f.code for f in faults]
+            rep_no = rec.number if rec.valid else self.reps + 1
+            for f in faults:
+                self.events.append(dict(rep_number=rep_no, fault_code=f.code,
+                                        severity=f.severity, timestamp_ms=int(t_ms)))
+            if event == "rep" and not faults:
                 self.good_reps += 1
-                self._set_message(f"Rep {self.reps}: good form!", ok=True)
-            self._rep_faults = set()
-        elif event == "partial":
-            self._set_message(self.partial_msg, ok=False)
-            self._rep_faults = set()
+                self._show(f"Rep {self.reps}: good form!", OK, t_ms)
+            elif event == "rep":
+                self._show(f"Rep {self.reps}: {faults[0].message}", CRITICAL, t_ms)
+            else:
+                self._show(self.partial_fault.message, CRITICAL, t_ms)
+                res.new_cues.append(self.partial_fault.message)
+            self._rep_faults = {}
+        elif event == "aborted":
+            self._rep_faults = {}
 
-        # Choose what to show: live fault > recent rep message > idle hint.
-        if active:
-            res.message, res.message_ok = active[0], False
-        elif self._msg_ttl > 0:
-            self._msg_ttl -= 1
-            res.message, res.message_ok = self._msg, self._msg_ok
-        elif phase == WAITING:
-            res.message, res.message_ok = self.start_msg, True
+        # Pick what to show: live fault > recent rep message > idle hint.
+        ordered = sorted(active, key=lambda f: f.severity != CRITICAL)
+        if ordered:
+            res.message, res.message_severity = ordered[0].message, ordered[0].severity
+        elif t_ms <= self._msg_until:
+            res.message, res.message_severity = self._msg, self._msg_sev
+        elif phase == IDLE:
+            res.message, res.message_severity = self.start_msg, OK
         else:
-            res.message, res.message_ok = "Looking good", True
+            res.message, res.message_severity = "Looking good", OK
 
-        res.angle, res.angle_joint, res.side = angle, tuple(b), side
-        res.phase, res.progress = phase, self.counter.progress(angle)
-        res.faults, res.event = active, event
+        res.angle = angle
+        res.angle_joints = tuple(j[n] for n in self.joints)
+        res.side, res.phase, res.event = side, phase, event
+        res.progress = self.counter.progress(angle)
+        res.faults = ordered
+        res.severity = (CRITICAL if any(f.severity == CRITICAL for f in active)
+                        else WARNING if active else OK)
         return res
 
+    # -- set metrics ----------------------------------------------------------
+    def summary(self) -> dict:
+        """Set summary, shaped like the spec's exercise_sets + form_events rows."""
+        recs = self.counter.records
+        valid = [r for r in recs if r.valid]
+        attempts = len(recs)
+        # Form score: clean valid rep = 100, valid rep with faults = 50, partial = 25.
+        pts = [100 if (r.valid and not r.faults) else 50 if r.valid else 25 for r in recs]
+        breakdown: dict[str, int] = {}
+        for e in self.events:
+            breakdown[e["fault_code"]] = breakdown.get(e["fault_code"], 0) + 1
+        return dict(
+            exercise_type=self.code,
+            valid_reps=self.reps,
+            partial_reps=self.partials,
+            good_form_reps=self.good_reps,
+            avg_rom_deg=round(float(np.mean([r.rom_deg for r in valid])), 2) if valid else None,
+            avg_tempo_sec=round(float(np.mean([r.duration_s for r in valid])), 2) if valid else None,
+            time_under_tension_sec=round(float(sum(r.duration_s for r in recs)), 2),
+            form_score=round(float(np.mean(pts)), 2) if attempts else None,
+            fault_breakdown=breakdown,
+            reps=[dict(number=r.number, valid=r.valid, extreme_angle=round(r.extreme_angle, 1),
+                       rom_deg=round(r.rom_deg, 1), duration_s=round(r.duration_s, 2),
+                       faults=r.faults) for r in recs],
+            form_events=self.events,
+        )
 
-class BicepCurl(Exercise):
-    name = "Bicep curl"
-    joints = ("shoulder", "elbow", "wrist")
-    extra_joints = ("hip",)
-    start_thresh, target_thresh = 150.0, 55.0
-    partial_msg = "Curl all the way up"
-    start_msg = "Stand side-on, arm straight down"
 
-    def check_form(self, pose, j, phase):
-        faults = []
-        # Upper arm should stay close to the torso (angle hip-shoulder-elbow small).
-        if joint_angle(j["hip"], j["shoulder"], j["elbow"]) > 35:
-            faults.append("Keep your elbow pinned to your side")
-        # Torso should stay upright (no swinging the weight up).
-        if angle_from_vertical(j["shoulder"], j["hip"]) > 20:
-            faults.append("Don't swing your body")
-        return faults
+# ---------------------------------------------------------------------------
+# Exercises (MVP v1.0 scope)
+# ---------------------------------------------------------------------------
+
+def _torso_len(j):
+    return float(np.linalg.norm(j["shoulder"] - j["hip"])) or 1.0
 
 
 class Squat(Exercise):
-    name = "Squat"
+    name, code = "Squat", "SQUAT"
     joints = ("hip", "knee", "ankle")
     extra_joints = ("shoulder",)
-    start_thresh, target_thresh = 160.0, 100.0
-    partial_msg = "Squat deeper: thighs to parallel"
-    start_msg = "Stand side-on to the camera"
+    thresholds = (160.0, 150.0, 95.0, 120.0, 125.0)
+    partial_fault = Fault("SHALLOW_DEPTH", "Shallow depth: go lower", CRITICAL)
+    start_msg = "Stand tall, side-on or facing the camera"
 
     def check_form(self, pose, j, phase):
-        faults = []
-        # Torso lean: some forward lean is normal, too much loads the lower back.
-        if angle_from_vertical(j["shoulder"], j["hip"]) > 50:
-            faults.append("Keep your chest up")
-        # Knees travelling far past the toes (side view). The toe position tells
-        # us which way the person faces.
-        if pose.visible(SIDES[self._side]["foot"]):
-            facing = 1.0 if j["foot"][0] > j["ankle"][0] else -1.0
-            shin = float(((j["knee"] - j["ankle"]) ** 2).sum() ** 0.5)
-            overshoot = (j["knee"][0] - j["foot"][0]) * facing
-            if overshoot > 0.35 * shin:
-                faults.append("Sit back: knees too far past toes")
+        faults = [graded(angle_from_vertical(j["shoulder"], j["hip"]), 50,
+                         "FORWARD_LEAN", "Keep your chest up")]
+        # Knee valgus: needs a front view. If both knees and ankles are visible
+        # and the knees are much closer together than the ankles, they're caving in.
+        L, R = SIDES["left"], SIDES["right"]
+        if pose.visible(L["knee"], R["knee"], L["ankle"], R["ankle"], L["shoulder"], R["shoulder"]):
+            shoulder_w = abs(pose.xy(L["shoulder"])[0] - pose.xy(R["shoulder"])[0])
+            frontal = shoulder_w > 0.5 * _torso_len(j)
+            ankle_w = abs(pose.xy(L["ankle"])[0] - pose.xy(R["ankle"])[0])
+            knee_w = abs(pose.xy(L["knee"])[0] - pose.xy(R["knee"])[0])
+            if frontal and phase in (DESCENDING, BOTTOM, ASCENDING) and ankle_w > 1:
+                # cave = how much narrower the knees are than the ankles (0 = aligned)
+                cave = 1.0 - knee_w / ankle_w
+                faults.append(graded(cave, 0.25, "KNEE_VALGUS", "Push your knees out"))
         return faults
 
 
 class PushUp(Exercise):
-    name = "Push-up"
+    name, code = "Push-up", "PUSHUP"
     joints = ("shoulder", "elbow", "wrist")
     extra_joints = ("hip", "ankle")
-    start_thresh, target_thresh = 150.0, 95.0
-    partial_msg = "Lower your chest further"
+    thresholds = (160.0, 150.0, 90.0, 120.0, 120.0)
+    partial_fault = Fault("SHALLOW_DEPTH", "Lower your chest further", CRITICAL)
     start_msg = "Side-on plank, arms straight"
 
     def check_form(self, pose, j, phase):
-        faults = []
-        line = joint_angle(j["shoulder"], j["hip"], j["ankle"])
-        if line < 155:
-            # Is the hip below or above the shoulder-ankle line?
-            sx, sy = j["shoulder"]
-            ax, ay = j["ankle"]
-            hx, hy = j["hip"]
-            if abs(ax - sx) > 1e-6:
-                line_y = sy + (ay - sy) * (hx - sx) / (ax - sx)
-                faults.append("Hips sagging: brace your core" if hy > line_y
-                              else "Hips too high: lower them")
-        return faults
+        # Hip-spine alignment should be ~180 deg (shoulder-hip-ankle straight line).
+        src = pose.world if (self.use_3d and pose.world is not None) else pose.points
+        s = SIDES[self._side]
+        line = joint_angle(src[s["shoulder"]], src[s["hip"]], src[s["ankle"]])
+        dev = 180.0 - line
+        sx, sy = j["shoulder"]
+        ax, ay = j["ankle"]
+        hx, hy = j["hip"]
+        if abs(ax - sx) < 1e-6:
+            return []
+        line_y = sy + (ay - sy) * (hx - sx) / (ax - sx)
+        if hy > line_y:
+            return [graded(dev, 25, "HIP_SAG", "Hips sagging: brace your core")]
+        return [graded(dev, 25, "HIP_PIKE", "Hips too high: lower them")]
+
+
+class BicepCurl(Exercise):
+    name, code = "Bicep curl", "BICEP_CURL"
+    joints = ("shoulder", "elbow", "wrist")
+    extra_joints = ("hip",)
+    # full extension > 160, contraction < 45
+    thresholds = (160.0, 140.0, 45.0, 75.0, 80.0)
+    partial_fault = Fault("INCOMPLETE_CONTRACTION", "Curl all the way up", CRITICAL)
+    start_msg = "Stand side-on, arm fully straight"
+
+    def check_form(self, pose, j, phase):
+        # Upper-arm swing: horizontal elbow drift away from the shoulder,
+        # relative to torso length.
+        drift = abs(float(j["elbow"][0] - j["shoulder"][0])) / _torso_len(j)
+        return [
+            graded(drift, 0.25, "ELBOW_DRIFT", "Keep your elbows tucked"),
+            graded(angle_from_vertical(j["shoulder"], j["hip"]), 20,
+                   "BODY_SWING", "Don't swing your body"),
+        ]
+
+
+class ShoulderPress(Exercise):
+    name, code = "Shoulder press", "SHOULDER_PRESS"
+    joints = ("shoulder", "elbow", "wrist")
+    extra_joints = ("hip",)
+    decreasing = False   # elbow angle increases as you press up
+    # start (rack) < 95, engage > 110, lockout > 165, return < 140, partial >= 140
+    thresholds = (95.0, 110.0, 165.0, 140.0, 140.0)
+    partial_fault = Fault("INCOMPLETE_LOCKOUT", "Lock out fully overhead", CRITICAL)
+    start_msg = "Side-on, weights at shoulder height"
+
+    def check_form(self, pose, j, phase):
+        # Lumbar hyperextension: leaning the torso back to press.
+        return [graded(angle_from_vertical(j["shoulder"], j["hip"]), 15,
+                       "LUMBAR_HYPEREXTENSION", "Don't arch your lower back")]
 
 
 EXERCISES = {
-    "curl": BicepCurl,
     "squat": Squat,
     "pushup": PushUp,
+    "curl": BicepCurl,
+    "press": ShoulderPress,
 }

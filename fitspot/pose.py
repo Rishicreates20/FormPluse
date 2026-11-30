@@ -15,6 +15,8 @@ import mediapipe as mp
 import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
+from .geometry import OneEuroFilter
+
 MODEL_URLS = {
     "lite": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
     "full": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
@@ -57,9 +59,13 @@ class Pose:
 
     points: (33, 2) array of pixel coordinates (x, y)
     visibility: (33,) array, 0..1 confidence that the joint is visible
+    world: optional (33, 3) array of 3D world landmarks in metres, centred on
+           the hips. Angles computed from these are not distorted by camera
+           perspective or distance from the lens.
     """
     points: np.ndarray
     visibility: np.ndarray
+    world: np.ndarray | None = None
 
     def xy(self, idx: int) -> np.ndarray:
         return self.points[idx]
@@ -85,7 +91,8 @@ def ensure_model(variant: str = "full") -> str:
 class PoseEstimator:
     """Runs MediaPipe Pose Landmarker on BGR frames and returns a Pose (or None)."""
 
-    def __init__(self, variant: str = "full", min_confidence: float = 0.5):
+    def __init__(self, variant: str = "full", min_confidence: float = 0.5,
+                 smooth: bool = True, min_cutoff: float = 1.5, beta: float = 0.05):
         options = vision.PoseLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=ensure_model(variant)),
             running_mode=vision.RunningMode.VIDEO,
@@ -96,6 +103,10 @@ class PoseEstimator:
         )
         self._landmarker = vision.PoseLandmarker.create_from_options(options)
         self._last_ts = -1
+        # One-Euro filters on keypoint coordinates (pixels and world metres).
+        self._smooth = smooth
+        self._f_pts = OneEuroFilter(min_cutoff, beta)
+        self._f_world = OneEuroFilter(min_cutoff, beta * 100)  # world units are metres
 
     def process(self, frame_bgr: np.ndarray, timestamp_ms: int) -> Pose | None:
         # VIDEO mode requires strictly increasing timestamps.
@@ -106,6 +117,8 @@ class PoseEstimator:
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         result = self._landmarker.detect_for_video(image, timestamp_ms)
         if not result.pose_landmarks:
+            self._f_pts.reset()
+            self._f_world.reset()
             return None
 
         h, w = frame_bgr.shape[:2]
@@ -113,7 +126,16 @@ class PoseEstimator:
         pts = np.array([[lm.x * w, lm.y * h] for lm in lms], dtype=np.float32)
         vis = np.array([lm.visibility if lm.visibility is not None else 1.0 for lm in lms],
                        dtype=np.float32)
-        return Pose(points=pts, visibility=vis)
+        world = None
+        if getattr(result, "pose_world_landmarks", None):
+            world = np.array([[lm.x, lm.y, lm.z] for lm in result.pose_world_landmarks[0]],
+                             dtype=np.float32)
+        if self._smooth:
+            t = timestamp_ms / 1000.0
+            pts = self._f_pts(pts, t).astype(np.float32)
+            if world is not None:
+                world = self._f_world(world, t).astype(np.float32)
+        return Pose(points=pts, visibility=vis, world=world)
 
     def close(self) -> None:
         self._landmarker.close()

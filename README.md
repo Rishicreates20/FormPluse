@@ -1,43 +1,88 @@
-# Fitspot: AI Workout Rep Counter & Form Checker
+# FormPulse: AI Workout Rep Counter & Form Checker
 
-A real-time rep counter and form checker built on pose estimation. It finds your
-body joints with **MediaPipe Pose** (a pre-trained BlazePose model, fast on CPU),
-computes joint angles every frame, counts reps with a small state machine and
-shows form feedback on top of a skeleton overlay. Works with a webcam or a
-video file.
+A real-time rep counter and biomechanical form checker built on pose
+estimation. It finds 33 body landmarks with **MediaPipe Pose** (pre-trained
+BlazePose, fast on CPU), smooths them with a **One-Euro filter**, measures
+joint angles from **3D world landmarks**, counts valid and partial reps with a
+**finite state machine**, flags form faults with **8-frame debouncing**, and
+gives colour-coded visual and optional **voice** feedback. At the end of a set
+it reports ROM, tempo, time under tension, a form score and a fault
+breakdown. Works with a webcam or video files (`.mp4`, `.webm`).
 
-![Skeleton overlay with rep counter and feedback banner](docs/demo_frame.jpg)
+This is the Python implementation of the FormPulse engineering spec (MVP v1.0
+exercise scope). Everything runs locally; no video leaves your machine.
 
-Supported exercises:
+![Skeleton overlay with angle arc, rep counter and feedback banner](docs/demo_frame.jpg)
 
-| Exercise | Angle tracked | Counted when | Form checks |
+## Exercises (MVP v1.0)
+
+| Exercise (`-e`) | Rep angle | Thresholds | Form checks (fault code) |
 |---|---|---|---|
-| `curl` (bicep curl) | elbow (shoulder-elbow-wrist) | arm goes from straight (>150°) to fully curled (<55°) and back | elbow drifting away from torso, swinging the body, partial reps |
-| `squat` | knee (hip-knee-ankle) | from standing (>160°) to thighs about parallel (<100°) and back | too much forward lean, knees far past toes, not deep enough |
-| `pushup` | elbow (shoulder-elbow-wrist) | from arms straight (>150°) to chest down (<95°) and back | hips sagging, hips piking up, not low enough |
+| `squat` | knee (hip-knee-ankle) | start > 160°, bottom <= 95°, partial 95-125° | depth (`SHALLOW_DEPTH`), forward torso lean (`FORWARD_LEAN`), knee cave / valgus, front view (`KNEE_VALGUS`) |
+| `pushup` | elbow (shoulder-elbow-wrist) | start > 160°, bottom <= 90°, partial 90-120° | chest depth (`SHALLOW_DEPTH`), hip sag (`HIP_SAG`), pike (`HIP_PIKE`) from shoulder-hip-ankle deviating from 180° |
+| `curl` | elbow (shoulder-elbow-wrist) | full extension > 160°, contraction < 45° | contraction (`INCOMPLETE_CONTRACTION`), upper-arm swing / elbow x-drift (`ELBOW_DRIFT`), torso swing (`BODY_SWING`) |
+| `press` (shoulder press) | elbow (shoulder-elbow-wrist), angle increases | rack < 95°, lockout > 165° | overhead lockout (`INCOMPLETE_LOCKOUT`), lumbar hyperextension / leaning back (`LUMBAR_HYPEREXTENSION`) |
 
 ## How it works
 
-1. **Pose estimation** (`fitspot/pose.py`): each frame goes through MediaPipe's
-   Pose Landmarker, which returns 33 keypoints with x, y and a visibility score.
-   The model file (~9 MB) is downloaded to `models/` the first time you run it.
-2. **Joint angles** (`fitspot/geometry.py`): the angle at joint B for points A-B-C,
-   smoothed with an exponential moving average to remove jitter.
-3. **Rep counting** (`fitspot/exercises.py`): a state machine
-   `waiting -> start -> moving -> target -> start`. A rep counts only after a full
-   range of motion; a rep that turns back early is logged as a *partial* and you
-   get a cue such as "Squat deeper". You must be in the start position once
-   before counting begins, and small wobbles near the top are ignored.
-4. **Form feedback**: while a rep is in progress, each exercise runs its rules.
-   A fault has to hold for a few frames before it is shown, so one noisy frame
-   won't flag you. Reps with a fault still count, but only clean reps add to
-   the "good" count.
-5. **Visualization** (`fitspot/overlay.py`): skeleton (tracked side in green,
-   red while a fault is active), live angle next to the joint, depth bar,
-   rep counter, and a feedback banner.
+```
+[Webcam / video file]
+   -> MediaPipe Pose Landmarker (33 image + 33 world landmarks)   fitspot/pose.py
+   -> One-Euro filter on keypoints                                fitspot/geometry.py
+   -> Kinematics: 3D interior joint angles                        fitspot/geometry.py
+   -> Rep FSM + form fault engine + set metrics                   fitspot/exercises.py
+   -> Overlay / HUD (OpenCV)   -> voice cues (pyttsx3)            fitspot/overlay.py, fitspot/voice.py
+   -> Set summary JSON (shaped like the spec's exercise_sets + form_events tables)
+```
 
-The tracked body side (left/right) is picked automatically as the one the
-camera sees best.
+**Joint angles.** For landmarks A (proximal), B (vertex), C (distal):
+`u = A - B`, `v = C - B`, `theta = arccos(u.v / (|u||v|)) * 180/pi`. By default
+the 3D world landmarks (metres, centred on the hips) are used, so angles aren't
+distorted by camera perspective or distance. `--angles 2d` uses image points.
+
+**One-Euro filter.** An adaptive low-pass filter: when joints are still it
+filters heavily (no jitter), during fast movement the cutoff rises so there's
+little lag.
+
+**Rep state machine** (squat thresholds shown):
+
+```
+IDLE --knee > 160 and visibility > 0.75--> UP
+UP --knee < 150--> DESCENDING      (track min angle)
+DESCENDING --knee <= 95--> BOTTOM
+BOTTOM --knee > 120--> ASCENDING
+ASCENDING --knee > 160--> REP_COMPLETE -> UP
+    min <= 95        -> valid rep
+    95 < min <= 125  -> partial rep ("Shallow depth")
+```
+
+A rep that turns around early goes DESCENDING -> ASCENDING and is scored as
+partial (or ignored if it barely moved). The shoulder press runs the same
+machine with the angle direction reversed.
+
+**Fault debouncing.** Per fault: counter +1 on frames where it's detected,
+-1 otherwise (never below 0). The fault is active while the counter is >= 8
+(about 250 ms at 30 FPS), so single-frame keypoint jumps never trigger it.
+
+**Colour coding.** The tracked limb, the angle arc and the feedback are
+**green** (sound), **amber** (within 20% of a fault limit) or **red** (active
+fault). Active faults also show as toasts at the top of the screen.
+
+**Voice cues** (`--voice`): new red faults and partial reps are spoken on a
+background thread, at most one cue every 3 seconds.
+
+**Set summary.** Printed when the video ends or you press `q`, and saved with
+`--summary-json`:
+
+| Field | Meaning |
+|---|---|
+| `valid_reps`, `partial_reps`, `good_form_reps` | counts (good = valid with no red fault) |
+| `avg_rom_deg` | mean range of motion of valid reps (start angle to deepest angle) |
+| `avg_tempo_sec` | mean duration of a valid rep |
+| `time_under_tension_sec` | total time spent in reps |
+| `form_score` | 0-100: clean rep = 100, valid rep with a fault = 50, partial = 25, averaged |
+| `fault_breakdown` | count per fault code |
+| `reps`, `form_events` | per-rep details and per-fault rows (`rep_number`, `fault_code`, `severity`, `timestamp_ms`) |
 
 ## Setup
 
@@ -55,42 +100,49 @@ pip install -r requirements.txt
 
 ```bash
 # Webcam (default camera 0)
-python main.py --exercise curl
 python main.py --exercise squat
 python main.py --exercise pushup
+python main.py --exercise curl --voice
+python main.py --exercise press
 
-# A video file, saving an annotated copy and a per-frame CSV
-python main.py -e squat -s my_squats.mp4 -o squats_annotated.mp4 --log-csv squats.csv
+# A video file: annotated copy, per-frame CSV and set summary
+python main.py -e squat -s my_squats.mp4 -o squats_annotated.mp4 \
+    --log-csv squats.csv --summary-json squats_set.json
 
 # Headless (no window), e.g. on a server
-python main.py -e curl -s curls.mp4 -o out.mp4 --no-display
+python main.py -e curl -s curls.webm -o out.mp4 --no-display
 ```
 
 Keys while the window is open: `q`/`Esc` quit, `r` reset the counter,
-`1` curl, `2` squat, `3` push-up.
+`1` squat, `2` push-up, `3` curl, `4` shoulder press.
 
 Options:
 
 | Flag | Meaning |
 |---|---|
-| `-e, --exercise` | `curl`, `squat` or `pushup` |
+| `-e, --exercise` | `squat`, `pushup`, `curl` or `press` |
 | `-s, --source` | webcam index (`0`, `1`, ...) or a video path |
 | `-o, --output` | save the annotated video (.mp4) |
 | `--model` | `lite` (fastest), `full` (default) or `heavy` (most accurate) |
 | `--side` | `auto`, `left` or `right` body side |
+| `--angles` | `3d` (default, world landmarks) or `2d` (image points) |
+| `--no-smoothing` | turn off the One-Euro filter |
+| `--voice` | speak form cues (needs `pip install pyttsx3`) |
+| `--summary-json` | save the set summary |
 | `--log-csv` | per-frame angle, phase, reps and faults, for time-series analysis |
 | `--no-mirror` | don't mirror the webcam image |
 | `--no-display` | don't open a window |
 
 ## Tips for good results
 
-* Stand **side-on** to the camera: elbow and knee angles are measured in 2D,
-  so a side view gives the truest angles.
+* Stand **side-on** to the camera for most checks. Knee valgus needs a
+  **front view**, since knees caving in can't be seen from the side.
 * Keep your whole body (or at least the tracked arm, hip and leg) in frame,
   with decent lighting.
 * If tracking is shaky, try `--model heavy`. If it's slow, try `--model lite`.
 * Thresholds live at the top of each exercise class in `fitspot/exercises.py`
-  (`start_thresh`, `target_thresh`); tune them to your range of motion.
+  (`thresholds = (up, descend, bottom, ascend, partial_max)`); tune them to
+  your range of motion.
 
 ## Tests
 
@@ -99,28 +151,26 @@ pip install pytest
 python -m pytest -q tests
 ```
 
-The tests feed synthetic skeletons through the angle maths, the rep state
-machine and the form rules, so they need no camera.
+The tests feed synthetic skeletons through the angle maths, One-Euro filter,
+rep state machine, fault debouncing, every exercise's form rules, the set
+summary and the voice throttle, so they need no camera.
 
 ## Adding an exercise
 
-Subclass `Exercise` in `fitspot/exercises.py`, set `joints` (the three joints
-whose middle angle you track), `start_thresh`, `target_thresh`, and implement
-`check_form()` returning a list of fault messages. Register it in `EXERCISES`.
-The counter assumes the angle gets smaller as you go into the rep (true for
-curls, squats, push-ups, lunges, rows).
+Subclass `Exercise` in `fitspot/exercises.py`: set `joints` (the three joints
+whose middle angle drives the rep), `thresholds`, `decreasing` (False if the
+angle grows into the rep), `partial_fault`, and implement `check_form()`
+returning `Fault` objects (use `graded()` to get amber/red levels). Register it
+in `EXERCISES`.
 
-## Ideas to extend
+## Roadmap (rest of the FormPulse spec)
 
-* **Time-series analysis**: use the `--log-csv` output to plot angle curves,
-  measure tempo (time down vs time up) or compare sets.
-* **More exercises**: lunges, shoulder press (angle increases into the rep, so
-  add a reversed counter), jumping jacks.
-* **Voice cues** with `pyttsx3` when a fault is detected.
-* **Swap the model**: `PoseEstimator` is the only place that touches MediaPipe,
-  so MoveNet or a YOLO-pose model can be dropped in if it returns the same
-  `Pose(points, visibility)` structure (map COCO's 17 keypoints to the indices
-  in `fitspot/pose.py`).
+* Browser app: Next.js + `@mediapipe/tasks-vision` (WASM/WebGL), canvas
+  overlay and Web Speech cues, porting the logic in `fitspot/exercises.py`.
+* FastAPI + PostgreSQL persistence: the `--summary-json` output already
+  matches the `exercise_sets` and `form_events` tables.
+* Post-set dashboard (ROM charts, tempo distribution, fault breakdown).
+* Benchmark against YOLO11-Pose on recorded footage.
 
 ## Troubleshooting
 

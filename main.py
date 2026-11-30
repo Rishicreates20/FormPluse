@@ -1,18 +1,20 @@
-"""Fitspot: AI workout rep counter and form checker.
+"""FormPulse: AI workout rep counter and form checker.
 
 Examples:
-    python main.py --exercise curl                      # webcam 0
-    python main.py --exercise squat --source my_squats.mp4 --output annotated.mp4
-    python main.py --exercise pushup --source clip.mp4 --no-display --log-csv angles.csv
+    python main.py --exercise squat                         # webcam 0
+    python main.py -e squat -s my_squats.mp4 -o annotated.mp4 --summary-json set.json
+    python main.py -e pushup -s clip.webm --no-display --log-csv angles.csv
+    python main.py -e press --voice                          # spoken form cues
 
 Keys while the window is open:
-    q / Esc  quit        r  reset counter
-    1 curl   2 squat     3 push-up
+    q / Esc  quit (prints the set summary)      r  reset the set
+    1 squat   2 push-up   3 curl   4 shoulder press
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 import time
 
@@ -21,23 +23,30 @@ import cv2
 from fitspot.exercises import EXERCISES
 from fitspot.overlay import draw_hud, draw_skeleton
 from fitspot.pose import PoseEstimator
+from fitspot.voice import VoiceCoach
 
-KEY_TO_EXERCISE = {ord("1"): "curl", ord("2"): "squat", ord("3"): "pushup"}
+KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord("4"): "press"}
 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="AI workout rep counter and form checker")
-    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES), default="curl")
+    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES), default="squat")
     p.add_argument("--source", "-s", default="0",
-                   help="webcam index (0, 1, ...) or path to a video file")
+                   help="webcam index (0, 1, ...) or path to a video file (.mp4, .webm, ...)")
     p.add_argument("--output", "-o", help="save the annotated video to this .mp4 path")
     p.add_argument("--model", choices=["lite", "full", "heavy"], default="full",
                    help="pose model size: lite is fastest, heavy is most accurate")
     p.add_argument("--side", choices=["auto", "left", "right"], default="auto",
                    help="which body side to track (auto picks the more visible one)")
+    p.add_argument("--angles", choices=["3d", "2d"], default="3d",
+                   help="measure joint angles from 3D world landmarks (default) or 2D image points")
+    p.add_argument("--no-smoothing", action="store_true", help="disable the One-Euro filter")
+    p.add_argument("--voice", action="store_true",
+                   help="speak form cues (needs pyttsx3), max one cue every 3 s")
     p.add_argument("--no-mirror", action="store_true", help="don't mirror the webcam image")
     p.add_argument("--no-display", action="store_true", help="run without opening a window")
     p.add_argument("--log-csv", help="write per-frame angle/phase/rep data to this CSV")
+    p.add_argument("--summary-json", help="write the set summary (metrics + form events) here")
     p.add_argument("--width", type=int, default=1280, help="requested webcam width")
     p.add_argument("--height", type=int, default=720, help="requested webcam height")
     return p.parse_args(argv)
@@ -54,6 +63,17 @@ def open_source(source: str, width: int, height: int):
     return cap, is_cam
 
 
+def print_summary(summary: dict, name: str) -> None:
+    print(f"\n=== {name} set summary ===")
+    for k in ("valid_reps", "partial_reps", "good_form_reps", "avg_rom_deg", "avg_tempo_sec",
+              "time_under_tension_sec", "form_score"):
+        print(f"  {k:24s} {summary[k]}")
+    if summary["fault_breakdown"]:
+        print("  fault breakdown:")
+        for code, n in sorted(summary["fault_breakdown"].items(), key=lambda kv: -kv[1]):
+            print(f"    {code:22s} x{n}")
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     cap, is_cam = open_source(args.source, args.width, args.height)
@@ -61,19 +81,24 @@ def main(argv=None) -> int:
     if fps_in <= 1 or fps_in > 240:
         fps_in = 30.0
 
-    exercise = EXERCISES[args.exercise](side=args.side)
+    def new_exercise(key):
+        return EXERCISES[key](side=args.side, use_3d=args.angles == "3d")
+
+    ex_key = args.exercise
+    exercise = new_exercise(ex_key)
+    voice = VoiceCoach(enabled=args.voice)
     writer = None
     log_file = log = None
     if args.log_csv:
         log_file = open(args.log_csv, "w", newline="")
         log = csv.writer(log_file)
         log.writerow(["frame", "time_s", "exercise", "side", "angle", "phase", "reps",
-                      "good_reps", "event", "faults"])
+                      "partials", "event", "severity", "faults"])
 
     t0 = time.perf_counter()
     last, fps = t0, None
     frame_idx = 0
-    with PoseEstimator(args.model) as estimator:
+    with PoseEstimator(args.model, smooth=not args.no_smoothing) as estimator:
         while True:
             ok, frame = cap.read()
             if not ok:
@@ -83,27 +108,29 @@ def main(argv=None) -> int:
 
             ts_ms = (time.perf_counter() - t0) * 1000 if is_cam else frame_idx * 1000.0 / fps_in
             pose = estimator.process(frame, int(ts_ms))
-            res = exercise.update(pose)
+            res = exercise.update(pose, ts_ms)
+            for cue in res.new_cues:
+                voice.say(cue)
 
             if pose is not None:
-                draw_skeleton(frame, pose, res.side, fault=bool(res.faults))
+                draw_skeleton(frame, pose, res.side, severity=res.severity)
             now = time.perf_counter()
             inst = 1.0 / max(now - last, 1e-6)
             fps = inst if fps is None else 0.9 * fps + 0.1 * inst
             last = now
             draw_hud(frame, exercise.name, exercise.reps, exercise.good_reps,
-                     exercise.counter.partials, res, fps)
+                     exercise.partials, res, fps)
 
             if log:
-                log.writerow([frame_idx, round(ts_ms / 1000, 3), args.exercise, res.side,
+                log.writerow([frame_idx, round(ts_ms / 1000, 3), ex_key, res.side,
                               "" if res.angle is None else round(res.angle, 1), res.phase,
-                              exercise.reps, exercise.good_reps, res.event or "",
-                              "; ".join(res.faults)])
-            if res.event == "rep":
-                print(f"[{ts_ms / 1000:6.1f}s] rep {exercise.reps} "
-                      f"({'good' if res.message_ok else res.message})")
-            elif res.event == "partial":
-                print(f"[{ts_ms / 1000:6.1f}s] partial rep: {exercise.partial_msg}")
+                              exercise.reps, exercise.partials, res.event or "", res.severity,
+                              "; ".join(f.code for f in res.faults)])
+            if res.event in ("rep", "partial"):
+                rec = exercise.counter.last_record
+                label = "rep" if rec.valid else "partial"
+                print(f"[{ts_ms / 1000:6.1f}s] {label}: ROM {rec.rom_deg:.0f} deg, "
+                      f"{rec.duration_s:.1f}s, faults: {', '.join(rec.faults) or 'none'}")
 
             if args.output:
                 if writer is None:
@@ -113,14 +140,15 @@ def main(argv=None) -> int:
                 writer.write(frame)
 
             if not args.no_display:
-                cv2.imshow("Fitspot rep counter", frame)
+                cv2.imshow("FormPulse", frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):
                     break
                 if key == ord("r"):
-                    exercise = type(exercise)(side=args.side)
+                    exercise = new_exercise(ex_key)
                 if key in KEY_TO_EXERCISE:
-                    exercise = EXERCISES[KEY_TO_EXERCISE[key]](side=args.side)
+                    ex_key = KEY_TO_EXERCISE[key]
+                    exercise = new_exercise(ex_key)
             frame_idx += 1
 
     cap.release()
@@ -131,9 +159,12 @@ def main(argv=None) -> int:
     if not args.no_display:
         cv2.destroyAllWindows()
 
-    c = exercise.counter
-    print(f"\n{exercise.name}: {c.reps} reps ({exercise.good_reps} with good form), "
-          f"{c.partials} partial")
+    summary = exercise.summary()
+    print_summary(summary, exercise.name)
+    if args.summary_json:
+        with open(args.summary_json, "w") as f:
+            json.dump(summary, f, indent=2)
+        print(f"Set summary written to {args.summary_json}")
     return 0
 
 
