@@ -138,6 +138,66 @@ Options:
 | `--no-mirror` | don't mirror the webcam image |
 | `--no-display` | don't open a window |
 
+## Web app, API and phone app
+
+The engine also runs behind a small REST API (`server/app.py`, FastAPI) that
+serves a browser UI (`web/`) and an Expo phone app (`mobile/`). Upload a
+workout video, the server counts reps and checks form with the same code as
+`main.py`, and you get the annotated video, the set summary, a dashboard and
+your history. Everything stays on the machine running the server.
+
+```bash
+pip install -r requirements.txt
+uvicorn server.app:app --host 0.0.0.0 --port 8000
+# open http://localhost:8000
+```
+
+Web pages: Dashboard (totals, form-score trend, most common faults, recent
+analyses), Analyze a video (upload + live progress), Result (overlay video,
+form score, rep-by-rep ROM, faults by rep, JSON download), Real results (the
+clips in `results/`) and Settings (dark / light / system theme).
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `FORMPULSE_DATA` | `./data` | uploads, annotated videos and summaries |
+| `FORMPULSE_MODEL` | `full` | pose model: `lite`, `full` or `heavy` |
+| `FORMPULSE_MAX_UPLOAD_MB` | `200` | upload size limit |
+| `FORMPULSE_CORS_ORIGINS` | `*` | origins allowed to call the API |
+
+Annotated videos are re-encoded to H.264 when `ffmpeg` is installed so they
+play in browsers and on phones; without it they are still saved and can be
+downloaded.
+
+API (interactive docs at `/docs`):
+
+| Method | Path | |
+|---|---|---|
+| `POST` | `/api/analyses` | multipart `file` + `exercise` (`squat`, `pushup`, `curl`, `lunge`, `press`, `rom`), optional `angles` (`3d`/`2d`), `side` (`auto`/`left`/`right`). Returns `202` with the analysis; it runs in the background |
+| `GET` | `/api/analyses` | all analyses, newest first |
+| `GET` | `/api/analyses/{id}` | `status` (`queued`, `processing`, `done`, `failed`), `progress` 0-1, `live` rep count, `summary` (same shape as `--summary-json`) |
+| `GET` | `/api/analyses/{id}/video` | annotated MP4 |
+| `GET` | `/api/analyses/{id}/summary.json` | set summary download |
+| `DELETE` | `/api/analyses/{id}` | delete an analysis and its files |
+| `GET` | `/api/stats` | dashboard totals, score history, fault counts |
+| `GET` | `/api/samples` | the real-footage results in `results/` |
+| `GET` | `/api/health`, `/api/exercises` | status and exercise list |
+
+Phone app (Expo, iOS and Android):
+
+```bash
+cd mobile
+npm install
+EXPO_PUBLIC_API_URL=http://<your-computer-ip>:8000 npx expo start
+```
+
+Scan the QR code with Expo Go. The phone has to reach the server over your
+network, so start uvicorn with `--host 0.0.0.0` and use your computer's LAN
+address (you can also change it later in the app's Settings tab). Tabs: Train
+(stats + exercise picker), History, Results (real footage) and Settings
+(theme, server address). Pick a video from the camera roll and it's analysed
+on the server. Live on-device camera coaching isn't in the phone app yet; use
+`python main.py` with a webcam for that.
+
 ## Results on real footage
 
 Annotated outputs are in [`results/`](results/): a compressed MP4 of the full
@@ -185,7 +245,9 @@ python -m pytest -q tests
 
 The tests feed synthetic skeletons through the angle maths, One-Euro filter,
 rep state machine, fault debouncing, every exercise's form rules, the set
-summary and the voice throttle, so they need no camera.
+summary and the voice throttle, so they need no camera. `tests/test_server.py`
+covers the API (upload, status, stats, samples, delete, input validation) with
+a stand-in analyzer, so it runs without MediaPipe too.
 
 ## Adding an exercise
 
@@ -197,11 +259,12 @@ in `EXERCISES`.
 
 ## Roadmap (rest of the FormPulse spec)
 
-* Browser app: Next.js + `@mediapipe/tasks-vision` (WASM/WebGL), canvas
-  overlay and Web Speech cues, porting the logic in `fitspot/exercises.py`.
-* FastAPI + PostgreSQL persistence: the `--summary-json` output already
-  matches the `exercise_sets` and `form_events` tables.
-* Post-set dashboard (ROM charts, tempo distribution, fault breakdown).
+* Live in-browser and on-phone coaching: `@mediapipe/tasks-vision` (WASM/WebGL)
+  or on-device pose, canvas overlay and spoken cues, porting the logic in
+  `fitspot/exercises.py`. Today the web and phone apps analyse uploaded videos.
+* Accounts and PostgreSQL persistence: the API stores analyses as files under
+  `FORMPULSE_DATA`; the summary JSON already matches the `exercise_sets` and
+  `form_events` tables.
 * Benchmark against YOLO11-Pose on recorded footage.
 
 ## Troubleshooting

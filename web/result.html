@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormPulse · Result</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js"></script>
+</head>
+<body data-page="dashboard">
+<div class="shell">
+  <aside class="side" id="nav"></aside>
+  <main class="main">
+    <header class="page-head">
+      <div><h1 id="title">Loading…</h1><p class="muted" style="margin:4px 0 0" id="meta"></p></div>
+      <div class="row" id="actions"></div>
+    </header>
+    <div id="error" class="notice error" hidden></div>
+    <section class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
+      <div style="display:flex;flex-direction:column;gap:14px" id="media"></div>
+      <div style="display:flex;flex-direction:column;gap:14px" id="summary"></div>
+    </section>
+  </main>
+</div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var id = new URLSearchParams(location.search).get("id");
+  function render(a) {
+    $("title").textContent = a.filename;
+    $("meta").textContent = (a.exercise_label || a.exercise) + " · " + FP.ago(a.created_at) + (a.summary ? " · " + FP.num(a.summary.duration_s, 1, " s") : "");
+    if (a.status !== "done") {
+      $("media").innerHTML = '<div class="card"><h2>' + (a.status === "failed" ? "Analysis failed" : "Still analyzing…") + '</h2><p class="muted" style="margin:0">' +
+        FP.esc(a.error || Math.round((a.progress || 0) * 100) + "% done") + "</p></div>";
+      if (a.status !== "failed") setTimeout(load, 1500);
+    } else {
+      $("media").innerHTML = (a.video_url
+        ? '<video class="player" controls playsinline preload="metadata" src="' + a.video_url + '" aria-label="Annotated video with pose overlay"></video>'
+        : '<div class="card"><p class="muted" style="margin:0">No annotated video was saved.</p></div>');
+      $("summary").innerHTML = FP.renderSummary(a.summary);
+    }
+    $("actions").innerHTML =
+      (a.summary_url ? '<a class="btn" href="' + a.summary_url + '">Summary JSON</a>' : "") +
+      (a.video_url ? '<a class="btn" href="' + a.video_url + '" download>Overlay video</a>' : "") +
+      (a.status === "done" || a.status === "failed" ? '<button class="btn danger" id="del" type="button">Delete</button>' : "") +
+      '<a class="btn primary" href="upload.html?exercise=' + encodeURIComponent(a.exercise) + '">Analyze another</a>';
+    var del = $("del");
+    if (del) del.addEventListener("click", function () {
+      if (!confirm("Delete this analysis and its video?")) return;
+      FP.api("/api/analyses/" + id, { method: "DELETE" }).then(function () { location.href = "index.html"; })
+        .catch(function (e) { $("error").hidden = false; $("error").textContent = e.message; });
+    });
+  }
+  function load() {
+    if (!id) { $("title").textContent = "No analysis selected"; return; }
+    FP.api("/api/analyses/" + encodeURIComponent(id)).then(render).catch(function (e) {
+      $("title").textContent = "Analysis not found";
+      $("error").hidden = false; $("error").textContent = e.message;
+    });
+  }
+  document.addEventListener("DOMContentLoaded", load);
+})();
+</script>
+</body>
+</html>

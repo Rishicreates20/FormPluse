@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "FormPulse",
+    "slug": "formpulse",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B0E13",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.formpulse.app"
+    },
+    "android": {
+      "package": "com.formpulse.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0E13",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FormPulse opens your workout videos so it can count reps and check your form.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

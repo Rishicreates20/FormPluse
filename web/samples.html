@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormPulse · Real results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js"></script>
+</head>
+<body data-page="samples">
+<div class="shell">
+  <aside class="side" id="nav"></aside>
+  <main class="main">
+    <header class="page-head">
+      <div><h1>Results on real footage</h1><p class="muted" style="margin:4px 0 0">Annotated clips and summaries from the repo's <code>results/</code> folder.</p></div>
+      <div class="tabs" role="tablist" aria-label="Clips" id="tabs"></div>
+    </header>
+    <div id="error" class="notice error" hidden></div>
+    <section class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <video class="player" id="player" controls muted loop playsinline autoplay></video>
+        <div class="card" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center">
+          <div><strong id="clip-title"></strong><br><span class="muted" style="font-size:13px" id="clip-meta"></span></div>
+          <code id="clip-cmd"></code>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px" id="summary"></div>
+    </section>
+  </main>
+</div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var samples = [], current = 0;
+  function show(i) {
+    current = i;
+    var s = samples[i];
+    Array.prototype.forEach.call($("tabs").children, function (b, j) { b.setAttribute("aria-selected", j === i ? "true" : "false"); });
+    $("player").src = s.video_url || "";
+    $("player").setAttribute("aria-label", s.title + " with pose overlay");
+    $("clip-title").textContent = s.title;
+    $("clip-meta").textContent = s.meta;
+    $("clip-cmd").textContent = "python main.py -e " + s.exercise;
+    $("summary").innerHTML = FP.renderSummary(s.summary);
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    FP.api("/api/samples").then(function (list) {
+      samples = list;
+      if (!list.length) { $("error").hidden = false; $("error").textContent = "No sample results found in results/."; return; }
+      $("tabs").innerHTML = list.map(function (s, i) {
+        return '<button role="tab" type="button" data-i="' + i + '">' + FP.esc(s.label || s.title) + "</button>";
+      }).join("");
+      $("tabs").addEventListener("click", function (e) {
+        var b = e.target.closest("button");
+        if (b) show(Number(b.dataset.i));
+      });
+      show(0);
+    }).catch(function (e) { $("error").hidden = false; $("error").textContent = e.message; });
+  });
+})();
+</script>
+</body>
+</html>

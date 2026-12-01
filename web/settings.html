@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormPulse · Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js"></script>
+</head>
+<body data-page="settings">
+<div class="shell">
+  <aside class="side" id="nav"></aside>
+  <main class="main" style="max-width:1040px">
+    <header><h1>Settings</h1><p class="muted" style="margin:4px 0 0">Appearance is saved in this browser.</p></header>
+
+    <section class="card" aria-labelledby="appearance">
+      <h2 id="appearance">Appearance</h2>
+      <div class="theme-grid" role="radiogroup" aria-label="Theme">
+        <label class="theme-opt"><span class="preview"><span style="background:#0B0E13"></span><span style="background:#151A22"></span></span>
+          <span class="row" style="justify-content:space-between"><strong>Dark</strong><input type="radio" name="theme" value="dark"></span></label>
+        <label class="theme-opt"><span class="preview"><span style="background:#F4F5F1"></span><span style="background:#FFFFFF"></span></span>
+          <span class="row" style="justify-content:space-between"><strong>Light</strong><input type="radio" name="theme" value="light"></span></label>
+        <label class="theme-opt"><span class="preview"><span style="background:#F4F5F1"></span><span style="background:#0B0E13"></span></span>
+          <span class="row" style="justify-content:space-between"><strong>System</strong><input type="radio" name="theme" value="system"></span></label>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="server">
+      <h2 id="server">Server</h2>
+      <div class="stat-list" id="server-info"><div><span class="muted">Status</span><span>Checking…</span></div></div>
+      <p class="muted" style="margin:0;font-size:13px">The pose model and storage folder are set on the server with <code>FORMPULSE_MODEL</code> and <code>FORMPULSE_DATA</code>. See the README.</p>
+    </section>
+  </main>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var current = FP.storedTheme();
+  document.querySelectorAll('input[name="theme"]').forEach(function (r) {
+    r.checked = r.value === current;
+    r.addEventListener("change", function () { FP.setTheme(r.value); });
+  });
+  var info = document.getElementById("server-info");
+  Promise.all([FP.api("/api/health"), FP.api("/api/stats")]).then(function (r) {
+    info.innerHTML = '<div><span class="muted">Status</span><strong class="good">Online</strong></div>' +
+      '<div><span class="muted">Pose model</span><strong>' + FP.esc(r[0].model) + "</strong></div>" +
+      '<div><span class="muted">Analyses stored</span><strong>' + r[1].analyses + "</strong></div>";
+  }).catch(function (e) {
+    info.innerHTML = '<div><span class="muted">Status</span><strong class="fault">Offline: ' + FP.esc(e.message) + "</strong></div>";
+  });
+});
+</script>
+</body>
+</html>

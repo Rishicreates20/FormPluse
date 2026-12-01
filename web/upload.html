@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormPulse · Analyze a video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js"></script>
+</head>
+<body data-page="upload">
+<div class="shell">
+  <aside class="side" id="nav"></aside>
+  <main class="main">
+    <header class="page-head"><div><h1>Analyze a video</h1><p class="muted" style="margin:4px 0 0">MP4, WebM or MOV. One person in frame works best.</p></div></header>
+    <div id="error" class="notice error" hidden></div>
+
+    <form id="form" class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <label class="drop" id="drop">
+          <span class="icon"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+          <span class="big" id="drop-title">Drop a workout video here</span>
+          <span class="muted" id="drop-sub">or click to choose a file</span>
+          <input type="file" id="file" name="file" accept="video/*" class="sr-only">
+        </label>
+
+        <div class="card" id="job" hidden>
+          <div class="row" style="justify-content:space-between"><h2 id="job-title">Uploading…</h2><strong class="good" id="job-pct">0%</strong></div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="job-title"><span id="job-bar"></span></div>
+          <span class="muted" id="job-live">&nbsp;</span>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <h2>What's in the video?</h2>
+          <label class="field">Exercise
+            <select name="exercise" id="exercise">
+              <option value="squat">Squat</option><option value="pushup">Push-up</option><option value="curl">Bicep curl</option>
+              <option value="lunge">Lunge</option><option value="press">Shoulder press</option><option value="rom">Range of motion (stretch, no reps)</option>
+            </select>
+          </label>
+          <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+            <legend class="field" style="margin-bottom:6px">Joint angles</legend>
+            <div class="seg">
+              <label><input type="radio" name="angles" value="3d" checked>3D world</label>
+              <label><input type="radio" name="angles" value="2d">2D image</label>
+            </div>
+          </fieldset>
+          <label class="field">Body side to track
+            <select name="side"><option value="auto">Auto (most visible)</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+        </div>
+        <div class="card">
+          <h2>For best results</h2>
+          <ul style="margin:0;padding-left:18px;color:var(--text-2)">
+            <li>Whole body visible, head to ankles</li>
+            <li>Side-on for depth and lean; front view for knee cave</li>
+            <li>Camera kept still, one exercise per video</li>
+          </ul>
+        </div>
+        <button class="btn primary" id="submit" type="submit" disabled style="min-height:52px">Choose a video to continue</button>
+      </div>
+    </form>
+  </main>
+</div>
+<script>
+(function () {
+  var file = null;
+  function $(id) { return document.getElementById(id); }
+  function showError(msg) { var e = $("error"); e.hidden = !msg; e.textContent = msg || ""; }
+  function pick(f) {
+    if (!f) return;
+    file = f;
+    $("drop-title").textContent = f.name;
+    $("drop-sub").textContent = (f.size / 1048576).toFixed(1) + " MB · click to change";
+    $("submit").disabled = false;
+    $("submit").textContent = "Analyze video";
+    showError("");
+  }
+  function setJob(title, pct, live) {
+    $("job").hidden = false;
+    $("job-title").textContent = title;
+    $("job-pct").textContent = Math.round(pct) + "%";
+    $("job-bar").style.width = pct + "%";
+    if (live != null) $("job-live").textContent = live;
+  }
+  function poll(id) {
+    FP.api("/api/analyses/" + id).then(function (a) {
+      if (a.status === "done") { location.href = "result.html?id=" + id; return; }
+      if (a.status === "failed") { showError("Analysis failed: " + (a.error || "unknown error")); $("submit").disabled = false; return; }
+      var live = a.live ? (a.live.reps != null ? a.live.reps + " reps so far · " + a.live.partials + " partial" : a.live.frames + " frames tracked") : "Waiting for the engine…";
+      setJob(a.status === "queued" ? "Queued…" : "Analyzing…", (a.progress || 0) * 100, live);
+      setTimeout(function () { poll(id); }, 1000);
+    }).catch(function (e) { showError(e.message); });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var params = new URLSearchParams(location.search);
+    if (params.get("exercise")) $("exercise").value = params.get("exercise");
+    $("file").addEventListener("change", function () { pick(this.files[0]); });
+    var drop = $("drop");
+    ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+    drop.addEventListener("drop", function (e) { pick(e.dataTransfer.files[0]); });
+    $("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!file) return;
+      var data = new FormData($("form"));
+      data.set("file", file);
+      $("submit").disabled = true;
+      showError("");
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/analyses");
+      xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) setJob("Uploading…", ev.loaded / ev.total * 100, " "); };
+      xhr.onload = function () {
+        var body = {};
+        try { body = JSON.parse(xhr.responseText); } catch (err) { /* keep empty */ }
+        if (xhr.status >= 200 && xhr.status < 300) { poll(body.id); }
+        else { showError(body.detail || "Upload failed (" + xhr.status + ")"); $("submit").disabled = false; }
+      };
+      xhr.onerror = function () { showError("Upload failed. Is the server running?"); $("submit").disabled = false; };
+      xhr.send(data);
+    });
+  });
+})();
+</script>
+</body>
+</html>

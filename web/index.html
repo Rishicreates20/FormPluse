@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormPulse · Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js"></script>
+</head>
+<body data-page="dashboard">
+<div class="shell">
+  <aside class="side" id="nav"></aside>
+  <main class="main">
+    <header class="page-head">
+      <div>
+        <h1>Your training</h1>
+        <p class="muted" style="margin:4px 0 0" id="subtitle">Loading…</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="samples.html">Real results</a>
+        <a class="btn primary" href="upload.html">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Analyze a video</a>
+      </div>
+    </header>
+
+    <div id="error" class="notice error" hidden></div>
+
+    <section class="grid-kpi" aria-label="Totals">
+      <div class="card kpi"><span class="label">Avg form score</span><span class="value good" id="k-score">–</span><span class="sub">Clean rep 100, faulted 50, partial 25</span></div>
+      <div class="card kpi"><span class="label">Valid reps</span><span class="value" id="k-valid">–</span><span class="sub" id="k-valid-sub"></span></div>
+      <div class="card kpi"><span class="label">Partial reps</span><span class="value partial" id="k-partial">–</span><span class="sub">Didn't reach full depth</span></div>
+      <div class="card kpi"><span class="label">Time under tension</span><span class="value" id="k-tut">–</span><span class="sub" id="k-sets"></span></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2>Form score by set</h2><span class="muted" style="font-size:13px">0–100</span></div>
+        <div id="chart"></div>
+      </div>
+      <div class="card">
+        <h2>Most common faults</h2>
+        <div id="faults" style="display:flex;flex-direction:column;gap:12px"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent analyses</h2>
+      <div id="recent"></div>
+    </section>
+
+    <section class="card">
+      <h2>Live webcam coaching</h2>
+      <p style="margin:0" class="muted">Live mode runs the engine directly on your computer with a webcam window and spoken cues:</p>
+      <p style="margin:0"><code>python main.py -e squat --voice</code></p>
+    </section>
+  </main>
+</div>
+<script>
+(function () {
+  function chart(history) {
+    var pts = history.filter(function (h) { return h.form_score != null; });
+    if (pts.length < 2) return '<p class="muted" style="margin:0">Analyze at least two sets to see a trend.</p>';
+    var w = 600, h = 200, step = w / (pts.length - 1);
+    var d = pts.map(function (p, i) { return (i ? "L" : "M") + (i * step).toFixed(1) + " " + (h - p.form_score / 100 * (h - 20) - 10).toFixed(1); }).join(" ");
+    return '<svg viewBox="0 0 ' + w + " " + h + '" width="100%" height="200" preserveAspectRatio="none" role="img" aria-label="Form score for the last ' + pts.length + ' sets">' +
+      '<path d="M0 50H600M0 100H600M0 150H600" stroke="var(--line-soft)" stroke-width="1"/>' +
+      '<path d="' + d + '" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  function load() {
+    Promise.all([FP.api("/api/stats"), FP.api("/api/analyses")]).then(function (r) {
+      var s = r[0], list = r[1];
+      document.getElementById("subtitle").textContent = s.sets
+        ? s.sets + " set" + (s.sets === 1 ? "" : "s") + " analyzed on this server"
+        : "No sets yet. Analyze a workout video to get started.";
+      document.getElementById("k-score").textContent = FP.num(s.avg_form_score);
+      document.getElementById("k-valid").textContent = s.valid_reps;
+      var total = s.valid_reps + s.partial_reps;
+      document.getElementById("k-valid-sub").textContent = total ? Math.round(s.valid_reps / total * 100) + "% of all reps" : "";
+      document.getElementById("k-partial").textContent = s.partial_reps;
+      document.getElementById("k-tut").textContent = FP.num(s.time_under_tension_sec, 0, " s");
+      document.getElementById("k-sets").textContent = s.sets + " sets";
+      document.getElementById("chart").innerHTML = chart(s.score_history);
+      var max = s.faults.length ? s.faults[0].count : 1;
+      document.getElementById("faults").innerHTML = s.faults.length ? s.faults.slice(0, 6).map(function (f) {
+        return '<div class="bar-row"><div class="top"><span>' + FP.esc(FP.faultLabel(f.code)) + '</span><strong>' + f.count +
+          '</strong></div><div class="bar fault-bar"><span style="left:0;width:' + (f.count / max * 100).toFixed(0) + '%"></span></div></div>';
+      }).join("") : '<p class="muted" style="margin:0">No faults flagged yet.</p>';
+      document.getElementById("recent").innerHTML = list.length ? '<div class="table-wrap"><table><thead><tr><th>Video</th><th>Exercise</th><th>Date</th><th>Valid</th><th>Partial</th><th>Avg ROM</th><th style="text-align:right">Score</th></tr></thead><tbody>' +
+        list.slice(0, 12).map(function (a) {
+          var s = a.summary || {};
+          var status = a.status === "done" ? "" : ' <span class="muted">(' + FP.esc(a.status) + ")</span>";
+          return "<tr><td><a href=\"result.html?id=" + a.id + "\">" + FP.esc(a.filename) + "</a>" + status + "</td><td>" + FP.esc(a.exercise_label) + "</td><td class=\"muted\">" + FP.ago(a.created_at) +
+            "</td><td>" + FP.num(s.valid_reps) + "</td><td class=\"partial\">" + FP.num(s.partial_reps) + "</td><td>" + FP.num(s.avg_rom_deg, 0, "°") +
+            '</td><td style="text-align:right;font-weight:700" class="' + (s.form_score >= 80 ? "good" : "partial") + '">' + FP.num(s.form_score) + "</td></tr>";
+        }).join("") + "</tbody></table></div>"
+        : '<div class="empty" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">Nothing analyzed yet.</p><div class="row" style="justify-content:center"><a class="btn primary" href="upload.html">Analyze a video</a><a class="btn" href="samples.html">See real results</a></div></div>';
+    }).catch(function (e) {
+      var el = document.getElementById("error");
+      el.hidden = false;
+      el.textContent = "Couldn't reach the FormPulse API: " + e.message;
+    });
+  }
+  document.addEventListener("DOMContentLoaded", load);
+})();
+</script>
+</body>
+</html>
