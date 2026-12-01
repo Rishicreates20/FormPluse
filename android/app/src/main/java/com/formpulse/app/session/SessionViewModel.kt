@@ -227,7 +227,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             val vis = f.visibility
             val dim = f.brightness < 60f
             if (norm == null || vis == null) return Framing(dim = dim)
-            fun ok(i: Int) = vis[i] >= 0.5f && norm[2 * i] in 0.01f..0.99f && norm[2 * i + 1] in 0.01f..0.99f
+            fun ok(i: Int) = vis[i] >= 0.6f && norm[2 * i] in 0.02f..0.98f && norm[2 * i + 1] in 0.02f..0.98f
             val count = (0 until 33).count { ok(it) }
             val upperOnly = type == ExerciseType.CURL || type == ExerciseType.PRESS
             val key = if (upperOnly) SHOULDERS + HIPS + WRISTS + intArrayOf(13, 14) + HEAD
@@ -239,12 +239,14 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 joints.all { ok(Landmarks.idx(s, it)) }
             }
             val conf = key.map { vis[it].toDouble() }.average()
+            val enough = count >= if (upperOnly) 16 else 22
             val (title, detail) = when {
-                sideOk && (ok(Landmarks.NOSE) || upperOnly) -> "You're in frame" to
+                sideOk && enough && (ok(Landmarks.NOSE) || upperOnly) -> "You're in frame" to
                     (if (upperOnly) "Arms straight to start counting" else "Stand tall to start counting")
                 !upperOnly && ANKLES.none { ok(it) } -> "Step back about 1 m" to "Your ankles are out of frame"
                 upperOnly && WRISTS.none { ok(it) } -> "Step back a little" to "Your hands are out of frame"
                 !ok(Landmarks.NOSE) -> "Step back about 1 m" to "Your head is out of frame"
+                !enough -> "Step back about 1 m" to "Part of your body is out of frame"
                 else -> "Turn side-on to the camera" to "Part of your body is hidden"
             }
             val inFrame = title == "You're in frame"

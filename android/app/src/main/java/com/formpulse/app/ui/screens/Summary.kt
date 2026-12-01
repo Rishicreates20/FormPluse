@@ -140,8 +140,8 @@ private fun RepSummaryBody(rec: SetRecord) {
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f)) {
                 SummaryLine("Valid reps", "${s.validReps}", c.accentText)
-                SummaryLine("Partial reps", "${s.partialReps}", c.partialText)
-                SummaryLine("Faults flagged", "${rec.faultCount()}", c.faultText)
+                SummaryLine("Partial reps", "${s.partialReps}", if (s.partialReps > 0) c.partialText else c.muted)
+                SummaryLine("Faults flagged", "${rec.faultCount()}", if (rec.faultCount() > 0) c.faultText else c.muted)
             }
         }
     }

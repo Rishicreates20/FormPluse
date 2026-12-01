@@ -342,7 +342,7 @@ fun GridBackground(modifier: Modifier = Modifier, color: Color = Color(0x14FFFFF
 }
 
 /**
- * Skeleton over a FILL_CENTER camera preview. [highlight] is a landmark index drawn
+ * Skeleton over a FIT_CENTER camera preview (whole frame visible). [highlight] is a landmark index drawn
  * with a larger ring (the joint whose angle is being measured).
  */
 @Composable
@@ -354,7 +354,7 @@ fun SkeletonOverlay(frame: PoseFrame?, color: Color, modifier: Modifier = Modifi
         val vis = f.visibility ?: return@Canvas
         val iw = f.imageWidth.toFloat()
         val ih = f.imageHeight.toFloat()
-        val scale = max(size.width / iw, size.height / ih)
+        val scale = min(size.width / iw, size.height / ih)
         val dx = (size.width - iw * scale) / 2
         val dy = (size.height - ih * scale) / 2
         fun pt(i: Int) = Offset(dx + norm[2 * i] * iw * scale, dy + norm[2 * i + 1] * ih * scale)
@@ -363,14 +363,16 @@ fun SkeletonOverlay(frame: PoseFrame?, color: Color, modifier: Modifier = Modifi
         for ((a, b) in Landmarks.SKELETON) {
             if (ok(a) && ok(b)) drawLine(color, pt(a), pt(b), strokeWidth = sw, cap = StrokeCap.Round)
         }
-        // Neck + head
+        // Neck + head. Head size comes from the ears when visible (shoulder width
+        // overestimates it when the user is close to the camera).
         if (ok(11) && ok(12) && ok(0)) {
             val l = pt(11); val r = pt(12)
             val mid = Offset((l.x + r.x) / 2, (l.y + r.y) / 2)
             val nose = pt(0)
-            val shoulderW = (l - r).getDistance()
-            val radius = max(shoulderW * 0.38f, 14.dp.toPx())
-            drawLine(color, mid, Offset(nose.x, nose.y + radius * 0.6f), strokeWidth = sw, cap = StrokeCap.Round)
+            val earR = if (ok(7) && ok(8)) (pt(7) - pt(8)).getDistance() * 0.62f else (l - r).getDistance() * 0.28f
+            val radius = max(earR, 12.dp.toPx())
+            val neckTop = Offset(nose.x, nose.y + radius)
+            if (neckTop.y < mid.y) drawLine(color, mid, neckTop, strokeWidth = sw, cap = StrokeCap.Round)
             drawCircle(color, radius, nose, style = Stroke(sw))
         }
         for (i in Landmarks.BODY_JOINTS) {

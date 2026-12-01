@@ -85,7 +85,7 @@ import kotlinx.coroutines.delay
 private val Amber = Color(0xFFFFB547)
 private val Lime = Color(0xFFC8F04A)
 private val Ink = Color(0xFF0B0E13)
-private val Panel = Color(0xE6151A22)
+private val Panel = Color(0xF2151A22)
 
 /** Live form checks shown as tags: fault codes -> OK label. */
 private fun checksFor(type: ExerciseType): List<Pair<List<String>, String>> = when (type) {
@@ -120,52 +120,62 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
         if (ui.stage == Stage.LIVE) vm.endSet() else onClose()
     }
 
-    Box(Modifier.fillMaxSize().background(Ink)) {
-        if (hasCamera) {
-            CameraPreview(ui.useFront, Modifier.fillMaxSize()) { bmp, ts -> vm.onBitmap(bmp, ts) }
+    val setup = ui.stage == Stage.SETUP || ui.stage == Stage.COUNTDOWN
+    val skeletonColor = if (setup && !ui.framing.inFrame) Amber else Lime
+    Column(
+        Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp),
+    ) {
+        TopBar(ui, type, onClose = { if (ui.stage == Stage.LIVE) vm.endSet() else onClose() }, vm)
+        if (setup && hasCamera) {
+            Spacer(Modifier.height(10.dp))
+            FramingBanner(ui)
         }
-        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-        GridBackground(Modifier.fillMaxSize())
-        val setup = ui.stage == Stage.SETUP || ui.stage == Stage.COUNTDOWN
-        val skeletonColor = if (setup && !ui.framing.inFrame) Amber else Lime
-        if (setup) FrameGuides(skeletonColor, dashed = !ui.framing.inFrame, modifier = Modifier.fillMaxSize().padding(vertical = 120.dp))
-        SkeletonOverlay(ui.frame, skeletonColor, Modifier.fillMaxSize())
-
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            TopBar(ui, type, onClose = { if (ui.stage == Stage.LIVE) vm.endSet() else onClose() }, vm)
-            if (!hasCamera) {
-                Spacer(Modifier.weight(1f))
-                NoCamera(asked) { launcher.launch(Manifest.permission.CAMERA) }
-                Spacer(Modifier.weight(1f))
-                return@Column
-            }
-            if (setup) {
-                Spacer(Modifier.height(12.dp))
-                FramingBanner(ui)
-                Spacer(Modifier.weight(1f))
-                SetupPanel(ui, type, vm)
+        Spacer(Modifier.height(10.dp))
+        // The camera gets its own area (whole frame visible, nothing hidden under the
+        // panels), so "in frame" means the user can really see their whole body.
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF11151C)),
+        ) {
+            GridBackground(Modifier.fillMaxSize())
+            if (hasCamera) {
+                CameraPreview(ui.useFront, Modifier.fillMaxSize()) { bmp, ts -> vm.onBitmap(bmp, ts) }
+                Box(Modifier.fillMaxSize().background(Color(0x4D000000)))
+                if (setup) FrameGuides(skeletonColor, dashed = !ui.framing.inFrame, modifier = Modifier.fillMaxSize())
+                SkeletonOverlay(ui.frame, skeletonColor, Modifier.fillMaxSize())
+                if (!setup) {
+                    Box(Modifier.fillMaxWidth().padding(10.dp)) {
+                        if (type == ExerciseType.ROM) RomPanel(ui) else RepHeader(ui, type)
+                    }
+                }
             } else {
-                Spacer(Modifier.height(12.dp))
-                if (type == ExerciseType.ROM) RomPanel(ui) else RepHeader(ui, type)
-                Spacer(Modifier.weight(1f))
-                if (type != ExerciseType.ROM) LivePanel(ui, type)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF2F5F8))
-                        .clickable { vm.endSet() },
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(FpIcons.Stop, null, tint = Ink, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("End set", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.align(Alignment.Center).padding(16.dp)) {
+                    NoCamera(asked) { launcher.launch(Manifest.permission.CAMERA) }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            ui.error?.let {
+                Text(it, color = Color.White, style = FpType.small,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCCFF7A66)).padding(12.dp))
+            }
         }
-        ui.error?.let {
-            Text(it, color = Color.White, style = FpType.small,
-                modifier = Modifier.align(Alignment.Center).padding(32.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCCFF7A66)).padding(12.dp))
+        Spacer(Modifier.height(10.dp))
+        if (setup) {
+            if (hasCamera) SetupPanel(ui, type, vm)
+        } else {
+            if (type != ExerciseType.ROM) {
+                LivePanel(ui, type)
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF2F5F8))
+                    .clickable { vm.endSet() },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(FpIcons.Stop, null, tint = Ink, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("End set", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
+        Spacer(Modifier.height(10.dp))
     }
 }
 
