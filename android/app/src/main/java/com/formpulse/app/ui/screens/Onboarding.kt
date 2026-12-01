@@ -1,0 +1,269 @@
+package com.formpulse.app.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.formpulse.app.ui.CardShape
+import com.formpulse.app.ui.CircleIconButton
+import com.formpulse.app.ui.FpCard
+import com.formpulse.app.ui.FpIcons
+import com.formpulse.app.ui.Logo
+import com.formpulse.app.ui.OutlineButton
+import com.formpulse.app.ui.PrimaryButton
+import com.formpulse.app.ui.theme.Fp
+import com.formpulse.app.ui.theme.FpType
+
+@Composable
+private fun PageDots(index: Int, count: Int = 4) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        repeat(count) { i ->
+            Box(
+                Modifier.padding(horizontal = 3.dp).height(6.dp).width(if (i == index) 24.dp else 6.dp)
+                    .clip(RoundedCornerShape(3.dp)).background(if (i == index) Fp.c.accent else Fp.c.line),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckLine(text: String) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(FpIcons.Check, null, tint = Fp.c.accentText, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = FpType.small.copy(fontSize = 14.sp), color = Fp.c.text2)
+    }
+}
+
+/** Hero illustration: a stick figure mid-squat with a "Reps" badge. */
+@Composable
+private fun HeroFigure(modifier: Modifier = Modifier) {
+    val c = Fp.c
+    Box(modifier.clip(CardShape).background(c.surface).border(1.dp, c.line, CardShape)) {
+        Canvas(Modifier.fillMaxSize().padding(20.dp)) {
+            val w = size.width; val h = size.height
+            val sw = 4.dp.toPx()
+            val head = Offset(w * 0.5f, h * 0.18f)
+            val shoulder = Offset(w * 0.5f, h * 0.32f)
+            val hip = Offset(w * 0.46f, h * 0.6f)
+            val knee = Offset(w * 0.58f, h * 0.74f)
+            val ankle = Offset(w * 0.5f, h * 0.95f)
+            val hand = Offset(w * 0.66f, h * 0.4f)
+            drawCircle(c.accent, h * 0.07f, head, style = Stroke(sw))
+            for ((a, b) in listOf(shoulder to hip, hip to knee, knee to ankle, shoulder to hand)) {
+                drawLine(c.accent, a, b, sw, StrokeCap.Round)
+            }
+            for (p in listOf(shoulder, hip, knee, ankle)) {
+                drawCircle(c.surface, 6.dp.toPx(), p); drawCircle(c.accent, 6.dp.toPx(), p, style = Stroke(3.dp.toPx()))
+            }
+        }
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(14.dp).clip(RoundedCornerShape(10.dp)).background(c.bg).padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text("Reps", style = FpType.small, color = c.muted)
+            Text("8", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.accentText)
+        }
+    }
+}
+
+@Composable
+fun WelcomeScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
+    val c = Fp.c
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(16.dp))
+            Logo()
+            Spacer(Modifier.height(20.dp))
+            HeroFigure(Modifier.fillMaxWidth().height(220.dp))
+            Spacer(Modifier.height(24.dp))
+            Text("A coach that counts every rep and checks your form.", style = FpType.display, color = c.text)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Prop your phone up, start a set, and FormPulse tracks your joints in real time. You get live cues and a breakdown when you finish.",
+                style = FpType.body, color = c.text2,
+            )
+            Spacer(Modifier.height(16.dp))
+            CheckLine("Squat, push-up, curl, lunge, shoulder press")
+            CheckLine("Spoken cues so you don't need to look")
+            CheckLine("Everything runs on your phone")
+        }
+        PageDots(0)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Get started", onClick = onStart)
+        Text(
+            "I already have an account",
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onSignIn).padding(16.dp),
+            textAlign = TextAlign.Center, color = c.text2, style = FpType.body,
+        )
+    }
+}
+
+@Composable
+private fun InfoCard(icon: ImageVector, title: String, body: String) {
+    FpCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row {
+            Icon(icon, null, tint = Fp.c.accentText, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, style = FpType.label, color = Fp.c.text)
+                Text(body, style = FpType.small, color = Fp.c.text2)
+            }
+        }
+    }
+}
+
+@Composable
+fun PermissionScreen(onBack: () -> Unit, onDone: () -> Unit, onVideo: () -> Unit) {
+    val c = Fp.c
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onDone() else denied = true
+    }
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(12.dp))
+            CircleIconButton(FpIcons.Back, size = 36.dp, onClick = onBack)
+            Spacer(Modifier.height(20.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(c.sel).padding(horizontal = 18.dp, vertical = 10.dp),
+            ) { Icon(FpIcons.Camera, null, tint = c.accentText, modifier = Modifier.size(28.dp)) }
+            Spacer(Modifier.height(20.dp))
+            Text("FormPulse needs your camera to see your movement", style = FpType.display, color = c.text)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "We find 33 points on your body in each frame and turn them into joint angles. That's how reps get counted and form gets checked.",
+                style = FpType.body, color = c.text2,
+            )
+            Spacer(Modifier.height(20.dp))
+            InfoCard(FpIcons.Lock, "Video stays on this phone", "Frames are processed on the device and never uploaded.")
+            InfoCard(FpIcons.Lines, "Only numbers are saved", "Rep counts, angles and faults. No images or clips.")
+            InfoCard(FpIcons.Clock, "On only during a set", "The camera turns off when you end the set.")
+            if (denied) {
+                Text(
+                    "Camera access was declined. You can allow it later in Android Settings, or analyze a saved video instead.",
+                    style = FpType.small, color = c.faultText, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        PageDots(1)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(if (denied) "Continue without camera" else "Allow camera") {
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (granted || denied) onDone() else launcher.launch(Manifest.permission.CAMERA)
+        }
+        Text(
+            "Analyze a saved video instead",
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onVideo).padding(16.dp),
+            textAlign = TextAlign.Center, color = c.text2, style = FpType.body,
+        )
+    }
+}
+
+@Composable
+fun SignInScreen(onSkip: () -> Unit) {
+    val c = Fp.c
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val soon = "Accounts and sync are coming soon. For now your sets are saved on this phone."
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = c.surface, unfocusedContainerColor = c.surface,
+        focusedBorderColor = c.accent, unfocusedBorderColor = c.line,
+        focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.accent,
+    )
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Logo()
+        Spacer(Modifier.height(28.dp))
+        Text("Welcome back", style = FpType.display, color = c.text)
+        Spacer(Modifier.height(8.dp))
+        Text("Sign in to sync your sets and form scores across your phone and the web.", style = FpType.body, color = c.text2)
+        Spacer(Modifier.height(24.dp))
+        Text("Email", style = FpType.small, color = c.text2)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text("you@example.com", color = c.muted) }, shape = RoundedCornerShape(14.dp), colors = fieldColors,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("Password", style = FpType.small, color = c.text2)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), colors = fieldColors,
+            visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                Text(if (show) "Hide" else "Show", color = c.accentText, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { show = !show }.padding(horizontal = 14.dp))
+            },
+        )
+        Text("Forgot password?", color = c.accentText, style = FpType.small, textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth().clickable { note = soon }.padding(vertical = 12.dp))
+        PrimaryButton("Sign in") { note = soon }
+        if (note != null) Text(note!!, style = FpType.small, color = c.partialText, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(1.dp).background(c.line))
+            Text("or", color = c.muted, style = FpType.small, modifier = Modifier.padding(horizontal = 12.dp))
+            Box(Modifier.weight(1f).height(1.dp).background(c.line))
+        }
+        OutlineButton("Continue with Apple", Modifier.fillMaxWidth()) { note = soon }
+        Spacer(Modifier.height(10.dp))
+        OutlineButton("Continue with Google", Modifier.fillMaxWidth()) { note = soon }
+        Spacer(Modifier.height(24.dp))
+        Text("Train without an account · data stays on this phone", color = c.text2, style = FpType.small,
+            textDecoration = TextDecoration.Underline, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onSkip).padding(12.dp))
+        Spacer(Modifier.height(16.dp))
+    }
+}
+

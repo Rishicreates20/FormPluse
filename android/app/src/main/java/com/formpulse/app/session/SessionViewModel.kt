@@ -1,0 +1,254 @@
+package com.formpulse.app.session
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.formpulse.app.data.AppGraph
+import com.formpulse.app.data.CameraView
+import com.formpulse.app.data.SetRecord
+import com.formpulse.app.pose.PoseFrame
+import com.formpulse.app.pose.PoseTracker
+import com.formpulse.engine.Exercise
+import com.formpulse.engine.ExerciseType
+import com.formpulse.engine.Fault
+import com.formpulse.engine.Joint
+import com.formpulse.engine.Landmarks
+import com.formpulse.engine.Phase
+import com.formpulse.engine.RepEvent
+import com.formpulse.engine.RomTracker
+import com.formpulse.engine.Severity
+import com.formpulse.engine.Side
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Stage { SETUP, COUNTDOWN, LIVE, DONE }
+
+data class Framing(
+    val hasPose: Boolean = false,
+    val visibleCount: Int = 0,
+    val confidence: Double = 0.0,
+    val inFrame: Boolean = false,
+    val title: String = "Step into the frame",
+    val detail: String = "We can't see you yet",
+    val dim: Boolean = false,
+)
+
+data class SessionUi(
+    val type: ExerciseType = ExerciseType.SQUAT,
+    val stage: Stage = Stage.SETUP,
+    val countdown: Int = 3,
+    val frame: PoseFrame? = null,
+    val framing: Framing = Framing(),
+    val view: CameraView = CameraView.SIDE,
+    val useFront: Boolean = true,
+    val voiceOn: Boolean = true,
+    val targetReps: Int = 0,
+    val reps: Int = 0,
+    val partials: Int = 0,
+    val phase: Phase = Phase.IDLE,
+    val angle: Double? = null,
+    val message: String = "",
+    val messageSeverity: Severity = Severity.OK,
+    val faults: List<Fault> = emptyList(),
+    val lastTempo: Double? = null,
+    val liveStartMs: Long = 0L,
+    val rom: Map<String, Double> = emptyMap(),
+    val romStats: Map<String, Pair<Double, Double>> = emptyMap(),
+    val error: String? = null,
+    val savedId: Long? = null,
+)
+
+class SessionViewModel(app: Application) : AndroidViewModel(app) {
+    private val settings = AppGraph.settings.state.value
+    private val _ui = MutableStateFlow(
+        SessionUi(
+            view = settings.defaultView,
+            voiceOn = settings.spokenCues,
+            targetReps = settings.targetReps,
+        ),
+    )
+    val ui: StateFlow<SessionUi> = _ui.asStateFlow()
+
+    private val voice = Voice(app).apply { enabled = settings.spokenCues }
+    private var tracker: PoseTracker? = null
+    private var exercise: Exercise? = null
+    private var rom: RomTracker? = null
+    private var liveStart = 0L
+    private var lastTs = 0L
+    private var countdownJob: Job? = null
+    private var initialised = false
+    private var inFrameSince = 0L
+
+    fun start(type: ExerciseType) {
+        if (initialised) return
+        initialised = true
+        _ui.update { it.copy(type = type) }
+        try {
+            tracker = PoseTracker(getApplication<Application>(), RunningMode.LIVE_STREAM, ::onFrame) { e ->
+                _ui.update { it.copy(error = e.message ?: "Pose tracking failed") }
+            }
+        } catch (e: Throwable) {
+            _ui.update { it.copy(error = "Couldn't load the pose model: ${e.message}") }
+        }
+    }
+
+    /** Called from the camera analyzer thread with an upright (and mirrored, for selfie) bitmap. */
+    fun onBitmap(bitmap: Bitmap, timestampMs: Long) {
+        if (_ui.value.stage == Stage.DONE) return
+        runCatching { tracker?.detectAsync(bitmap, timestampMs) }
+    }
+
+    fun setView(v: CameraView) = _ui.update { it.copy(view = v) }
+    fun flipCamera() = _ui.update { it.copy(useFront = !it.useFront) }
+    fun setTargetReps(n: Int) {
+        _ui.update { it.copy(targetReps = n) }
+        AppGraph.settings.update { it.copy(targetReps = n) }
+    }
+
+    fun setVoice(on: Boolean) {
+        voice.enabled = on
+        _ui.update { it.copy(voiceOn = on) }
+    }
+
+    fun startCountdown() {
+        if (_ui.value.stage != Stage.SETUP) return
+        countdownJob = viewModelScope.launch {
+            for (n in 3 downTo 1) {
+                _ui.update { it.copy(stage = Stage.COUNTDOWN, countdown = n) }
+                voice.say("$n", force = true)
+                delay(1000)
+            }
+            beginLive()
+        }
+    }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        _ui.update { it.copy(stage = Stage.SETUP, countdown = 3) }
+    }
+
+    private fun beginLive() {
+        val type = _ui.value.type
+        val use3d = AppGraph.settings.state.value.use3d
+        exercise = type.create(use3d)
+        if (type == ExerciseType.ROM) rom = RomTracker(use3d)
+        liveStart = lastTs
+        _ui.update { it.copy(stage = Stage.LIVE, liveStartMs = System.currentTimeMillis()) }
+        voice.say(if (type == ExerciseType.ROM) "Go" else "Go. Start when you're ready", force = true)
+    }
+
+    private fun onFrame(f: PoseFrame) {
+        lastTs = f.timestampMs
+        val cur = _ui.value
+        val framing = framing(f, cur.type)
+        if (cur.stage != Stage.LIVE) {
+            _ui.update { it.copy(frame = f, framing = framing) }
+            return
+        }
+        val t = (f.timestampMs - liveStart).toDouble()
+        val ex = exercise
+        if (ex != null) {
+            val res = ex.update(f.pose, t)
+            when (res.event) {
+                RepEvent.REP -> voice.say("${ex.reps}", force = true)
+                else -> {}
+            }
+            res.newCues.firstOrNull()?.let { voice.say(it) }
+            val tempo = ex.counter.records.lastOrNull { it.valid }?.durationS
+            _ui.update {
+                it.copy(
+                    frame = f, framing = framing, reps = ex.reps, partials = ex.partials, phase = res.phase,
+                    angle = res.angle ?: it.angle, message = res.message, messageSeverity = res.messageSeverity,
+                    faults = res.faults, lastTempo = tempo,
+                )
+            }
+            val target = cur.targetReps
+            if (target > 0 && ex.reps >= target && res.event == RepEvent.REP) {
+                viewModelScope.launch {
+                    delay(800)
+                    voice.say("Set complete", force = true)
+                    endSet()
+                }
+            }
+        } else {
+            val r = rom ?: return
+            r.update(f.pose)
+            _ui.update {
+                it.copy(frame = f, framing = framing, rom = r.current,
+                    romStats = r.stats.mapValues { (_, v) -> v[0] to v[1] })
+            }
+        }
+    }
+
+    /** Finish the set and park it as the pending record for the summary screen. */
+    fun endSet(): SetRecord? {
+        val cur = _ui.value
+        if (cur.stage == Stage.DONE) return AppGraph.pending
+        if (cur.stage != Stage.LIVE) {
+            countdownJob?.cancel()
+            _ui.update { it.copy(stage = Stage.DONE) }
+            return null
+        }
+        val t = (lastTs - liveStart).toDouble()
+        val summary = exercise?.let { it.finish(t); it.summary() } ?: rom?.summary() ?: return null
+        val now = System.currentTimeMillis()
+        val rec = SetRecord(
+            id = now, exercise = cur.type.code, startedAt = cur.liveStartMs,
+            durationS = (now - cur.liveStartMs) / 1000.0, source = "live", cameraView = cur.view.name,
+            summary = summary,
+        )
+        AppGraph.pending = rec
+        _ui.update { it.copy(stage = Stage.DONE, savedId = rec.id) }
+        return rec
+    }
+
+    override fun onCleared() {
+        countdownJob?.cancel()
+        tracker?.close()
+        voice.close()
+    }
+
+    companion object {
+        private val HEAD = intArrayOf(Landmarks.NOSE)
+        private val ANKLES = intArrayOf(27, 28)
+        private val HIPS = intArrayOf(23, 24)
+        private val WRISTS = intArrayOf(15, 16)
+        private val SHOULDERS = intArrayOf(11, 12)
+
+        fun framing(f: PoseFrame, type: ExerciseType): Framing {
+            val norm = f.norm
+            val vis = f.visibility
+            val dim = f.brightness < 60f
+            if (norm == null || vis == null) return Framing(dim = dim)
+            fun ok(i: Int) = vis[i] >= 0.5f && norm[2 * i] in 0.01f..0.99f && norm[2 * i + 1] in 0.01f..0.99f
+            val count = (0 until 33).count { ok(it) }
+            val upperOnly = type == ExerciseType.CURL || type == ExerciseType.PRESS
+            val key = if (upperOnly) SHOULDERS + HIPS + WRISTS + intArrayOf(13, 14) + HEAD
+            else SHOULDERS + HIPS + intArrayOf(25, 26) + ANKLES + HEAD
+            // Either side is enough for side-on views (the far side is often hidden).
+            val sideOk = Side.entries.any { s ->
+                val joints = if (upperOnly) listOf(Joint.SHOULDER, Joint.ELBOW, Joint.WRIST, Joint.HIP)
+                else listOf(Joint.SHOULDER, Joint.HIP, Joint.KNEE, Joint.ANKLE)
+                joints.all { ok(Landmarks.idx(s, it)) }
+            }
+            val conf = key.map { vis[it].toDouble() }.average()
+            val (title, detail) = when {
+                sideOk && (ok(Landmarks.NOSE) || upperOnly) -> "You're in frame" to
+                    (if (upperOnly) "Arms straight to start counting" else "Stand tall to start counting")
+                !upperOnly && ANKLES.none { ok(it) } -> "Step back about 1 m" to "Your ankles are out of frame"
+                upperOnly && WRISTS.none { ok(it) } -> "Step back a little" to "Your hands are out of frame"
+                !ok(Landmarks.NOSE) -> "Step back about 1 m" to "Your head is out of frame"
+                else -> "Turn side-on to the camera" to "Part of your body is hidden"
+            }
+            val inFrame = title == "You're in frame"
+            return Framing(true, count, conf, inFrame, title, detail, dim)
+        }
+    }
+}
