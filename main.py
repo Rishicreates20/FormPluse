@@ -6,6 +6,7 @@ Examples:
     python main.py -e pushup -s clip.webm --no-display --log-csv angles.csv
     python main.py -e press --voice                          # spoken form cues
     python main.py -e rom -s stretch.mp4 -o rom.mp4          # range of motion only
+    python main.py -e auto -s clip.mp4                       # detect the exercise (INT8 EfficientNetB3)
 
 Keys while the window is open:
     q / Esc  quit (prints the set summary)      r  reset the set
@@ -32,8 +33,11 @@ KEY_TO_EXERCISE = {ord("1"): "squat", ord("2"): "pushup", ord("3"): "curl", ord(
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="AI workout rep counter and form checker")
-    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES) + ["rom"], default="squat",
-                   help="exercise to count, or 'rom' to just measure joint range of motion")
+    p.add_argument("--exercise", "-e", choices=sorted(EXERCISES) + ["rom", "auto"], default="squat",
+                   help="exercise to count, 'rom' to just measure joint range of motion, or 'auto' "
+                        "to recognize the exercise with the EfficientNetB3 classifier")
+    p.add_argument("--classifier", default="models/exercise_effnetb3_int8.tflite",
+                   help="TFLite exercise classifier for --exercise auto (classes.txt next to it)")
     p.add_argument("--source", "-s", default="0",
                    help="webcam index (0, 1, ...) or path to a video file (.mp4, .webm, ...)")
     p.add_argument("--output", "-o", help="save the annotated video to this .mp4 path")
@@ -127,12 +131,30 @@ def run_rom(args, cap, is_cam, fps_in) -> int:
     return 0
 
 
+def detect_exercise(args, cap, is_cam, fps_in):
+    """Classify the first few seconds, set args.exercise, and return a capture
+    positioned at the start again (files are reopened; a webcam just goes on)."""
+    from fitspot.exercise_classifier import ExerciseClassifier, route, sample_frames
+
+    clf = ExerciseClassifier(args.classifier)
+    frames = sample_frames(cap, is_cam, fps_in, mirror=not args.no_mirror)
+    label, conf, votes = clf.vote(frames)
+    args.exercise = route(label, set(EXERCISES))
+    print(f"Detected exercise: {label} ({conf:.0%} confidence, votes {votes}) -> --exercise {args.exercise}")
+    if not is_cam:
+        cap.release()
+        cap, _ = open_source(args.source, args.width, args.height)
+    return cap
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     cap, is_cam = open_source(args.source, args.width, args.height)
     fps_in = cap.get(cv2.CAP_PROP_FPS) or 30.0
     if fps_in <= 1 or fps_in > 240:
         fps_in = 30.0
+    if args.exercise == "auto":
+        cap = detect_exercise(args, cap, is_cam, fps_in)
     if args.exercise == "rom":
         return run_rom(args, cap, is_cam, fps_in)
 

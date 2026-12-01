@@ -1,0 +1,4 @@
+# Training and INT8 conversion for the exercise classifier (not needed to run main.py)
+tensorflow-cpu>=2.16   # Keras 3; tested with 2.20 on Python 3.13
+opencv-python>=4.8
+numpy>=1.24
