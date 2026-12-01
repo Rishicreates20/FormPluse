@@ -1,12 +1,133 @@
 @import "tailwindcss";
 
-:root {
+/* Design tokens from the FormPulse App UI (dark default, light theme). */
+:root,
+:root[data-theme="dark"],
+.force-dark {
+  --bg: #0b0e13;
+  --side: #11151c;
+  --surface: #151a22;
+  --surface-2: #1e2530;
+  --line: #2a3240;
+  --line-soft: #222a35;
+  --text: #f2f5f8;
+  --text-2: #c9d1db;
+  --muted: #9aa6b5;
+  --accent: #c8f04a;
+  --accent-text: #c8f04a;
+  --on-accent: #0b0e13;
+  --sel: #1b2210;
+  --partial: #ffb547;
+  --partial-text: #ffb547;
+  --fault: #ff7a66;
+  --fault-text: #ff7a66;
+  --track: #222a35;
+  --logo-bg: #c8f04a;
+  --logo-fg: #0b0e13;
+  --grid: rgba(255, 255, 255, 0.045);
   color-scheme: dark;
 }
+:root[data-theme="light"] {
+  --bg: #f4f5f1;
+  --side: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef0ea;
+  --line: #dcdfd6;
+  --line-soft: #ebede6;
+  --text: #12161c;
+  --text-2: #3f4854;
+  --muted: #566070;
+  --accent: #c8f04a;
+  --accent-text: #3f6600;
+  --on-accent: #12161c;
+  --sel: #eef8d2;
+  --partial: #e39a1e;
+  --partial-text: #8f5a00;
+  --fault: #d9533f;
+  --fault-text: #b8382a;
+  --track: #ebede6;
+  --logo-bg: #12161c;
+  --logo-fg: #c8f04a;
+  --grid: rgba(0, 0, 0, 0.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --bg: #f4f5f1;
+    --side: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #eef0ea;
+    --line: #dcdfd6;
+    --line-soft: #ebede6;
+    --text: #12161c;
+    --text-2: #3f4854;
+    --muted: #566070;
+    --accent: #c8f04a;
+    --accent-text: #3f6600;
+    --on-accent: #12161c;
+    --sel: #eef8d2;
+    --partial: #e39a1e;
+    --partial-text: #8f5a00;
+    --fault: #d9533f;
+    --fault-text: #b8382a;
+    --track: #ebede6;
+    --logo-bg: #12161c;
+    --logo-fg: #c8f04a;
+    --grid: rgba(0, 0, 0, 0.05);
+    color-scheme: light;
+  }
+}
+/* Camera screens stay dark in every theme so cues read well over video. */
+.force-dark {
+  color: var(--text);
+  background: var(--bg);
+}
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-sel: var(--sel);
+  --color-partial: var(--partial);
+  --color-partial-text: var(--partial-text);
+  --color-fault: var(--fault);
+  --color-fault-text: var(--fault-text);
+  --color-track: var(--track);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
 body {
-  background: #09090b;
-  color: #f4f4f5;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+body {
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+.font-display {
+  letter-spacing: -0.02em;
+}
+.grid-bg {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
 }
