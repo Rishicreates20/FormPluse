@@ -5,3 +5,4 @@ local.properties
 *.iml
 .kotlin/
 app/src/main/assets/pose_landmarker_full.task
+!app/src/main/java/com/formpulse/app/data/
