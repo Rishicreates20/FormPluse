@@ -176,6 +176,47 @@ Reproduce, e.g.: `python main.py -e press -s press.mp4 -o out.mp4 --summary-json
   (`thresholds = (up, descend, bottom, ascend, partial_max)`); tune them to
   your range of motion.
 
+## Exercise auto-detect (EfficientNetB3, INT8 TFLite)
+
+`--exercise auto` classifies about 12 frames from the first 4 seconds with an
+EfficientNetB3 exercise classifier, quantized to full-integer INT8 TFLite,
+then runs the rep counter for that exercise. Labels that are not rep-counter
+exercises (for example `rom_forward_fold`) switch to `rom` mode.
+
+```bash
+pip install ai-edge-litert          # TFLite runtime for auto (on Windows: pip install tensorflow)
+python main.py -e auto -s clip.mp4  # uses models/exercise_effnetb3_int8.tflite + models/classes.txt
+```
+
+The model files are not in git (like the pose model). Train your own with
+the scripts in `classifier/` (needs `pip install -r classifier/requirements.txt`):
+
+```bash
+# videos/<exercise>/<clip>.mp4, folder names = squat, pushup, curl, press, lunge, rom_*
+python classifier/build_dataset.py --videos videos --out frames --fps 8
+python classifier/train.py --frames frames --out models/exercise
+python classifier/quantize_int8.py --model models/exercise/exercise_effnetb3.keras \
+    --calib-dir frames/train --eval-dir frames/test \
+    --class-names models/exercise/classes.txt --out-dir models/exercise --name exercise_effnetb3
+cp models/exercise/exercise_effnetb3_int8.tflite models/exercise/classes.txt models/
+```
+
+`quantize_int8.py` works for any Keras image classifier: it calibrates on
+real images, makes integer (uint8 by default) input and output, refuses to
+fall back to float ops, and reports float vs INT8 accuracy, size and latency.
+
+| Model | float32 TFLite | INT8 TFLite | Top-1 float32 → INT8 | CPU latency float32 → INT8 |
+|---|---|---|---|---|
+| Stock ImageNet EfficientNetB3, 500 Imagenette val images | 48.9 MB | 14.1 MB | 84.0% → 82.8% | 47 → 13 ms |
+| Exercise classifier (4 classes), 51 held-out frames | 42.8 MB | 12.5 MB | 100% → 96.1% | 22 → 14 ms |
+
+**Data caveat.** The first exercise model was trained on only four clips, one
+per class (walking lunge, seated shoulder press, shoulder mobility, forward
+fold), split by time inside each clip. Each clip has a different person and
+room, so its 100% score mostly shows it can tell those rooms apart. It is a
+working pipeline, not a model to trust on new footage. With 3+ clips per class,
+`build_dataset.py` splits by clip, and that score is the one that counts.
+
 ## Tests
 
 ```bash
@@ -203,6 +244,8 @@ in `EXERCISES`.
   matches the `exercise_sets` and `form_events` tables.
 * Post-set dashboard (ROM charts, tempo distribution, fault breakdown).
 * Benchmark against YOLO11-Pose on recorded footage.
+* Collect 5 to 10 clips per exercise (different people and rooms) and retrain
+  the exercise classifier for a real generalization score.
 
 ## Troubleshooting
 
