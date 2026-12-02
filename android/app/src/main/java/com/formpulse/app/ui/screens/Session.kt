@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.formpulse.app.data.AppGraph
 import com.formpulse.app.data.CameraView
 import com.formpulse.app.pose.PoseFrame
+import com.formpulse.app.session.GuidedSet
 import com.formpulse.app.session.SessionUi
 import com.formpulse.app.session.SessionViewModel
 import com.formpulse.app.session.Stage
@@ -98,10 +99,17 @@ private fun checksFor(type: ExerciseType): List<Pair<List<String>, String>> = wh
 }
 
 @Composable
-fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Unit) {
+fun SessionScreen(
+    type: ExerciseType,
+    onClose: () -> Unit,
+    onFinished: () -> Unit,
+    guide: GuidedSet? = null,
+    onSkip: (() -> Unit)? = null,
+    vmKey: String? = null,
+) {
     val context = LocalContext.current
-    val vm: SessionViewModel = viewModel()
-    LaunchedEffect(type) { vm.start(type) }
+    val vm: SessionViewModel = viewModel(key = vmKey)
+    LaunchedEffect(type) { vm.start(type, guide) }
     val ui by vm.ui.collectAsStateWithLifecycle()
 
     var hasCamera by remember {
@@ -159,7 +167,7 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
         }
         Spacer(Modifier.height(10.dp))
         if (setup) {
-            if (hasCamera) SetupPanel(ui, type, vm)
+            if (hasCamera) SetupPanel(ui, type, vm, onSkip)
         } else {
             if (type != ExerciseType.ROM) {
                 LivePanel(ui, type)
@@ -207,7 +215,7 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
         } else {
             CircleIconButton(FpIcons.Back, bg = panel, onClick = onClose)
             Spacer(Modifier.weight(1f))
-            Pill { Text("SET UP · ${m.short.uppercase()}", color = Color.White, style = FpType.label) }
+            Pill { Text((ui.guide?.let { "${it.label} · " } ?: "SET UP · ") + m.short.uppercase(), color = Color.White, style = FpType.label) }
             Spacer(Modifier.weight(1f))
             CircleIconButton(FpIcons.Flip, bg = panel) { vm.flipCamera() }
         }
@@ -256,7 +264,7 @@ private fun CheckRow(text: String, ok: Boolean) {
 }
 
 @Composable
-private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) {
+private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel, onSkip: (() -> Unit)?) {
     val use3d = AppGraph.settings.state.value.use3d
     val probe = remember(type) { type.create(use3d) }
     val muted = Color(0xFFA1A1AA)
@@ -295,7 +303,16 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                     }
                     Checkbox(ui.voiceOn, { vm.setVoice(it) }, colors = CheckboxDefaults.colors(checkedColor = Lime, checkmarkColor = Ink, uncheckedColor = muted))
                 }
-                if (type != ExerciseType.ROM) {
+                if (ui.guide != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Target reps", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text("From your plan · starts by itself", color = muted, fontSize = 13.sp)
+                        }
+                        Text("${ui.targetReps}", color = Color.White, style = FpType.metric)
+                    }
+                } else if (type != ExerciseType.ROM) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -310,6 +327,7 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
     }
     Spacer(Modifier.height(12.dp))
     when {
+        ui.stage == Stage.COUNTDOWN && ui.guide != null -> PrimaryButton("Get ready · ${ui.countdown}", icon = FpIcons.Play) { vm.cancelCountdown() }
         ui.stage == Stage.COUNTDOWN -> PrimaryButton("Start set in ${ui.countdown}", icon = FpIcons.Play) { vm.cancelCountdown() }
         ui.framing.inFrame -> PrimaryButton("Start set", icon = FpIcons.Play) { vm.startCountdown() }
         else -> Box(
@@ -317,6 +335,13 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                 .clickable { vm.startCountdown() },
             contentAlignment = Alignment.Center,
         ) { Text((if (ui.framing.hasPose) "Waiting for full body…" else "Looking for you…").uppercase(), color = Color(0xFFA1A1AA), style = FpType.cta) }
+    }
+    if (onSkip != null) {
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).clickable { onSkip() },
+            contentAlignment = Alignment.Center,
+        ) { Text("SKIP THIS SET", color = Color(0xFFA1A1AA), style = FpType.cta) }
     }
 }
 

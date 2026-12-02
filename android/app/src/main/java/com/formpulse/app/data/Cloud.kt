@@ -4,6 +4,12 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import com.formpulse.engine.ExerciseType
+import com.formpulse.engine.Plan
+import com.formpulse.engine.PlanStep
+import com.formpulse.engine.Plans
+import com.formpulse.engine.SlotResult
+import com.formpulse.engine.WorkoutRun
+import kotlinx.serialization.builtins.ListSerializer
 import com.formpulse.engine.SetSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -309,6 +315,7 @@ class AccountStore(context: Context) {
             for (r in local) merged[r.cloudId] = r.copy(synced = r.cloudId in remoteIds || uploadable(r))
             for (r in remote) merged[r.cloudId] = merged[r.cloudId]?.let { it.copy(summary = r.summary, synced = true) } ?: r
             AppGraph.history.replaceAll(merged.values.toList())
+            runCatching { syncPlans() }
             val now = System.currentTimeMillis()
             prefs.edit().putLong("lastSync", now).apply()
             _sync.value = SyncState(busy = false, lastSync = now)
@@ -317,6 +324,115 @@ class AccountStore(context: Context) {
             throw e
         }
         Unit
+    }
+
+    // ---------------------------------------------------------------- plans
+
+    /** Save a plan (or a deleted plan's tombstone) to the account in the background. */
+    fun pushPlanInBackground(plan: Plan) {
+        if (_session.value == null || plan.builtIn) return
+        scope.launch {
+            runCatching { pushPlan(plan) }.onSuccess { AppGraph.plans.upsert(plan.copy(synced = true)) }
+        }
+    }
+
+    fun pushRunInBackground(run: WorkoutRun) {
+        if (_session.value == null) return
+        scope.launch {
+            runCatching { pushRun(run) }.onSuccess { AppGraph.plans.saveRun(run.copy(synced = true)) }
+        }
+    }
+
+    private suspend fun pushPlan(plan: Plan) {
+        val uid = _session.value?.userId ?: return
+        val row = buildJsonObject {
+            put("user_id", uid)
+            put("client_id", plan.id)
+            put("name", plan.name.take(Plans.MAX_NAME).ifBlank { "Workout" })
+            put("steps", json.encodeToJsonElement(ListSerializer(PlanStep.serializer()), plan.steps.map(Plans::normalize)))
+            put("archived", plan.archived)
+            put("updated_at", Instant.ofEpochMilli(plan.updatedAt).toString())
+        }
+        request("POST", "/rest/v1/workout_plans?on_conflict=user_id,client_id", JsonArray(listOf(row)), prefer = "resolution=merge-duplicates,return=minimal")
+    }
+
+    private suspend fun pushRun(run: WorkoutRun) {
+        val uid = _session.value?.userId ?: return
+        val t = Plans.totals(run.results)
+        val row = buildJsonObject {
+            put("user_id", uid)
+            put("client_id", run.id)
+            put("plan_client_id", run.planId)
+            put("plan_name", run.planName)
+            put("started_at", Instant.ofEpochMilli(run.startedAt).toString())
+            put("finished_at", run.finishedAt?.let { JsonPrimitive(Instant.ofEpochMilli(it).toString()) } ?: JsonNull)
+            put("total_sets", run.totalSets)
+            put("completed_sets", t.done)
+            put("valid_reps", t.valid)
+            put("partial_reps", t.partial)
+            put("form_score", t.avgScore?.roundToInt())
+            put("set_client_ids", JsonArray(run.results.mapNotNull { it.setId }.map { JsonPrimitive(it) }))
+            put("results", json.encodeToJsonElement(ListSerializer(SlotResult.serializer()), run.results))
+        }
+        request("POST", "/rest/v1/workout_sessions?on_conflict=user_id,client_id", JsonArray(listOf(row)), prefer = "resolution=merge-duplicates,return=minimal")
+    }
+
+    /** Merge plans (newest edit wins) and finished workouts (by id) with the account. */
+    private suspend fun syncPlans() {
+        val store = AppGraph.plans
+        val planRows = request("GET", "/rest/v1/workout_plans?select=client_id,name,steps,archived,updated_at&limit=500", null).jsonArray
+        val remotePlans = planRows.mapNotNull { el ->
+            runCatching {
+                val o = el.jsonObject
+                Plan(
+                    id = o.str("client_id")!!,
+                    name = o.str("name") ?: "Workout",
+                    steps = json.decodeFromJsonElement(ListSerializer(PlanStep.serializer()), o["steps"]!!).map(Plans::normalize),
+                    archived = (o["archived"] as? JsonPrimitive)?.contentOrNull == "true",
+                    updatedAt = o.str("updated_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() } ?: 0L,
+                    synced = true,
+                )
+            }.getOrNull()
+        }.associateBy { it.id }
+        val merged = LinkedHashMap<String, Plan>()
+        for (p in store.custom.value) {
+            val r = remotePlans[p.id]
+            if (r == null || p.updatedAt > r.updatedAt) {
+                val ok = runCatching { pushPlan(p) }.isSuccess
+                merged[p.id] = p.copy(synced = ok)
+            } else merged[p.id] = r
+        }
+        for ((id, r) in remotePlans) if (id !in merged) merged[id] = r
+        store.replacePlans(merged.values.toList())
+
+        val runRows = request(
+            "GET",
+            "/rest/v1/workout_sessions?select=client_id,plan_client_id,plan_name,started_at,finished_at,total_sets,results&order=started_at.desc&limit=200",
+            null,
+        ).jsonArray
+        val remoteRuns = runRows.mapNotNull { el ->
+            runCatching {
+                val o = el.jsonObject
+                WorkoutRun(
+                    id = o.str("client_id")!!,
+                    planId = o.str("plan_client_id") ?: "",
+                    planName = o.str("plan_name") ?: "Workout",
+                    startedAt = OffsetDateTime.parse(o.str("started_at")!!).toInstant().toEpochMilli(),
+                    finishedAt = o.str("finished_at")?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+                    totalSets = (o["total_sets"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0,
+                    results = o["results"]?.let { json.decodeFromJsonElement(ListSerializer(SlotResult.serializer()), it) } ?: emptyList(),
+                    synced = true,
+                )
+            }.getOrNull()
+        }
+        val remoteIds = remoteRuns.map { it.id }.toSet()
+        val runs = LinkedHashMap<String, WorkoutRun>()
+        for (r in store.runs.value) {
+            if (r.id in remoteIds) continue
+            runs[r.id] = r.copy(synced = runCatching { pushRun(r) }.isSuccess)
+        }
+        for (r in remoteRuns) runs[r.id] = r
+        store.replaceRuns(runs.values.toList())
     }
 
     fun deleteCloudInBackground() {
