@@ -13,6 +13,7 @@ import Live from "./views/Live";
 import Review from "./views/Review";
 import VideoCheck from "./views/VideoCheck";
 import History from "./views/History";
+import Progress from "./views/Progress";
 import SettingsView from "./views/SettingsView";
 import Account from "./views/Account";
 
@@ -21,6 +22,7 @@ export type Route =
   | { name: "live"; exercise?: ExerciseId }
   | { name: "upload" }
   | { name: "history" }
+  | { name: "progress" }
   | { name: "settings" }
   | { name: "account" }
   | { name: "summary"; id: string };
@@ -38,9 +40,11 @@ export function parseHash(hash: string): Route {
     case "analyze":
       return { name: "upload" };
     case "history":
+      return { name: "history" };
     case "dashboard":
     case "progress":
-      return { name: "history" };
+    case "stats":
+      return { name: "progress" };
     case "settings":
       return { name: "settings" };
     case "account":
@@ -63,6 +67,7 @@ export function go(r: Route) {
 export const NAV = [
   { label: "Live", href: "#/live" },
   { label: "Upload", href: "#/upload" },
+  { label: "Progress", href: "#/progress" },
   { label: "History", href: "#/history" },
   { label: "Settings", href: "#/settings" },
 ];
@@ -145,8 +150,8 @@ export default function App() {
       saveSettings(next);
       const u = userRef.current;
       if (u) {
-        const { voice, view, theme } = next;
-        saveProfile(u, { settings: { voice, view, theme } }).catch(() => undefined);
+        const { voice, view, theme, goals } = next;
+        saveProfile(u, { settings: { voice, view, theme, goals } }).catch(() => undefined);
       }
       return next;
     });
@@ -217,6 +222,10 @@ export default function App() {
     case "history":
       active = "History";
       body = <History history={history} signedIn={!!user} sync={sync} />;
+      break;
+    case "progress":
+      active = "Progress";
+      body = <Progress history={history} signedIn={!!user} sync={sync} goals={settings.goals} onGoals={(goals) => updateSettings({ goals })} />;
       break;
     case "settings":
       active = "Settings";
