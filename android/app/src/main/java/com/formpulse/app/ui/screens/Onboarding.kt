@@ -33,6 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.formpulse.app.data.AppGraph
+import com.formpulse.app.ui.Banner
+import com.formpulse.app.ui.Segmented
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +121,7 @@ private fun HeroFigure(modifier: Modifier = Modifier) {
 @Composable
 fun WelcomeScreen(onStart: () -> Unit, onSignIn: () -> Unit) {
     val c = Fp.c
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(16.dp))
             Logo()
@@ -167,7 +172,7 @@ fun PermissionScreen(onBack: () -> Unit, onDone: () -> Unit, onVideo: () -> Unit
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onDone() else denied = true
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(12.dp))
             CircleIconButton(FpIcons.Back, size = 36.dp, onClick = onBack)
@@ -208,62 +213,113 @@ fun PermissionScreen(onBack: () -> Unit, onDone: () -> Unit, onVideo: () -> Unit
 }
 
 @Composable
-fun SignInScreen(onSkip: () -> Unit) {
+fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
     val c = Fp.c
+    val scope = rememberCoroutineScope()
+    var create by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    val soon = "Accounts and sync are coming soon. For now your sets are saved on this phone."
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = c.surface, unfocusedContainerColor = c.surface,
-        focusedBorderColor = c.accent, unfocusedBorderColor = c.line,
-        focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.accent,
+        focusedBorderColor = c.active, unfocusedBorderColor = c.line,
+        focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.text,
     )
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    val fieldShape = RoundedCornerShape(8.dp)
+    fun submit() {
+        error = null; info = null
+        if (!email.contains("@")) { error = "Enter your email address."; return }
+        if (password.length < 6) { error = "Passwords need at least 6 characters."; return }
+        busy = true
+        scope.launch {
+            try {
+                val acct = AppGraph.account
+                if (create) {
+                    if (name.isNotBlank()) AppGraph.settings.update { it.copy(name = name.trim()) }
+                    val ready = acct.signUp(email, password, name)
+                    if (!ready) {
+                        info = "Check your inbox to confirm your email, then sign in here."
+                        create = false
+                        return@launch
+                    }
+                } else {
+                    acct.signIn(email, password)
+                }
+                runCatching { acct.syncNow() }
+                onDone()
+            } catch (e: Exception) {
+                error = e.message ?: "Something went wrong. Try again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         Logo()
-        Spacer(Modifier.height(28.dp))
-        Text("Welcome back", style = FpType.display, color = c.text)
+        Spacer(Modifier.height(32.dp))
+        Text(if (create) "Create account" else "Sign in", style = FpType.title, color = c.text)
         Spacer(Modifier.height(8.dp))
-        Text("Sign in to sync your sets and form scores across your phone and the web.", style = FpType.body, color = c.text2)
-        Spacer(Modifier.height(24.dp))
-        Text("Email", style = FpType.small, color = c.text2)
-        Spacer(Modifier.height(6.dp))
+        Text(
+            "Save every set to your FormPulse account and see the same history on this phone and on the web.",
+            style = FpType.body, color = c.text2,
+        )
+        Spacer(Modifier.height(20.dp))
+        Segmented(listOf(false to "Sign in", true to "Create account"), create) { create = it; error = null; info = null }
+        Spacer(Modifier.height(20.dp))
+        if (create) {
+            FieldLabel("Name (optional)")
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors)
+            Spacer(Modifier.height(14.dp))
+        }
+        FieldLabel("Email")
         OutlinedTextField(
             email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text("you@example.com", color = c.muted) }, shape = RoundedCornerShape(14.dp), colors = fieldColors,
+            placeholder = { Text("you@example.com", color = c.muted) }, shape = fieldShape, colors = fieldColors,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         )
         Spacer(Modifier.height(14.dp))
-        Text("Password", style = FpType.small, color = c.text2)
-        Spacer(Modifier.height(6.dp))
+        FieldLabel("Password")
         OutlinedTextField(
-            password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), colors = fieldColors,
+            password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors,
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             trailingIcon = {
-                Text(if (show) "Hide" else "Show", color = c.accentText, fontWeight = FontWeight.SemiBold,
+                Text((if (show) "Hide" else "Show").uppercase(), style = FpType.cta, color = c.text2,
                     modifier = Modifier.clickable { show = !show }.padding(horizontal = 14.dp))
             },
         )
-        Text("Forgot password?", color = c.accentText, style = FpType.small, textAlign = TextAlign.End,
-            modifier = Modifier.fillMaxWidth().clickable { note = soon }.padding(vertical = 12.dp))
-        PrimaryButton("Sign in") { note = soon }
-        if (note != null) Text(note!!, style = FpType.small, color = c.partialText, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(1.dp).background(c.line))
-            Text("or", color = c.muted, style = FpType.small, modifier = Modifier.padding(horizontal = 12.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(c.line))
+        if (!create) {
+            Text("Forgot password?", color = c.text2, style = FpType.data, textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    error = null; info = null
+                    if (!email.contains("@")) { error = "Enter your email first, then tap Forgot password."; return@clickable }
+                    scope.launch {
+                        try {
+                            AppGraph.account.sendPasswordReset(email)
+                            info = "We sent a reset link to $email. Set a new password there, then sign in here."
+                        } catch (e: Exception) { error = e.message }
+                    }
+                }.padding(vertical = 12.dp))
+        } else {
+            Spacer(Modifier.height(16.dp))
         }
-        OutlineButton("Continue with Apple", Modifier.fillMaxWidth()) { note = soon }
-        Spacer(Modifier.height(10.dp))
-        OutlineButton("Continue with Google", Modifier.fillMaxWidth()) { note = soon }
+        PrimaryButton(if (busy) "Please wait…" else if (create) "Create account" else "Sign in", enabled = !busy) { submit() }
+        error?.let { Spacer(Modifier.height(12.dp)); Banner(it, fault = true) }
+        info?.let { Spacer(Modifier.height(12.dp)); Banner(it, fault = false) }
         Spacer(Modifier.height(24.dp))
-        Text("Train without an account · data stays on this phone", color = c.text2, style = FpType.small,
+        Text("Train without an account · sets stay on this phone", color = c.text2, style = FpType.data,
             textDecoration = TextDecoration.Underline, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().clickable(onClick = onSkip).padding(12.dp))
         Spacer(Modifier.height(16.dp))
     }
 }
 
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text.uppercase(), style = FpType.section, color = Fp.c.text2, modifier = Modifier.padding(bottom = 6.dp))
+}

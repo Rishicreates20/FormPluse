@@ -1,6 +1,13 @@
 package com.formpulse.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.Icon
+import com.formpulse.app.ui.Badge
+import com.formpulse.app.ui.CardShape
+import com.formpulse.app.ui.scoreColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,7 +85,7 @@ fun SummaryScreen(id: Long, onBack: () -> Unit, onNextSet: (ExerciseType) -> Uni
     val fromVideo = rec.source == "video"
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(FpIcons.Back, onClick = onBack)
@@ -104,11 +111,11 @@ fun SummaryScreen(id: Long, onBack: () -> Unit, onNextSet: (ExerciseType) -> Uni
         Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (pending) {
                 OutlineButton("Save", Modifier.weight(1f)) {
-                    AppGraph.history.add(rec); AppGraph.pending = null; onBack()
+                    AppGraph.saveSet(rec); AppGraph.pending = null; onBack()
                 }
                 Column(Modifier.weight(1.2f)) {
                     PrimaryButton(if (fromVideo) "Save & train" else "Next set") {
-                        AppGraph.history.add(rec); AppGraph.pending = null; onNextSet(rec.type)
+                        AppGraph.saveSet(rec); AppGraph.pending = null; onNextSet(rec.type)
                     }
                 }
             } else {
@@ -123,8 +130,8 @@ fun SummaryScreen(id: Long, onBack: () -> Unit, onNextSet: (ExerciseType) -> Uni
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this set?") },
-            text = { Text("It will be removed from your history on this phone.") },
-            confirmButton = { TextButton({ AppGraph.history.delete(rec.id); confirmDelete = false; onBack() }) { Text("Delete", color = c.faultText) } },
+            text = { Text("It will be removed from your history on this phone, and from your account if you're signed in.") },
+            confirmButton = { TextButton({ AppGraph.deleteSet(rec); confirmDelete = false; onBack() }) { Text("Delete", color = c.faultText) } },
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } },
         )
     }
@@ -134,101 +141,119 @@ fun SummaryScreen(id: Long, onBack: () -> Unit, onNextSet: (ExerciseType) -> Uni
 private fun RepSummaryBody(rec: SetRecord) {
     val c = Fp.c
     val s = rec.summary
-    FpCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ScoreRing(s.formScore)
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f)) {
-                SummaryLine("Valid reps", "${s.validReps}", c.accentText)
-                SummaryLine("Partial reps", "${s.partialReps}", if (s.partialReps > 0) c.partialText else c.muted)
-                SummaryLine("Faults flagged", "${rec.faultCount()}", if (rec.faultCount() > 0) c.faultText else c.muted)
-            }
+    // Header: SET COMPLETE + form score, hairline below.
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text("SET REVIEW", style = FpType.section, color = c.text2)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(fmt0(s.formScore), style = FpType.score, color = scoreColor(s.formScore, c.accentText, c.partialText, c.faultText))
+            Text("FORM SCORE", style = FpType.section, color = c.text2)
         }
     }
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MiniStatCard("Avg ROM", fmt0(s.avgRomDeg, "°"), Modifier.weight(1f))
-        MiniStatCard("Tempo", fmt1(s.avgTempoSec, " s"), Modifier.weight(1f))
-        MiniStatCard("Under tension", fmt0(s.timeUnderTensionSec, " s"), Modifier.weight(1f))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MiniStatCard("Valid", s.validReps.toString().padStart(2, '0'), Modifier.weight(1f))
+        MiniStatCard("Partial", s.partialReps.toString().padStart(2, '0'), Modifier.weight(1f), valueColor = if (s.partialReps > 0) c.partialText else c.text2)
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MiniStatCard("Avg ROM", fmt0(s.avgRomDeg, "°"), Modifier.weight(1f))
+        MiniStatCard("Tempo", fmt1(s.avgTempoSec, "s"), Modifier.weight(1f))
+        MiniStatCard("TUT", fmt0(s.timeUnderTensionSec, "s"), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(12.dp))
+    val faulted = s.formEvents.map { it.repNumber }.toSet()
     if (s.reps.isNotEmpty()) {
         FpCard(Modifier.fillMaxWidth()) {
-            Text("Rep by rep", style = FpType.label, color = c.text)
+            Row {
+                Text("REP-BY-REP ROM", style = FpType.micro, color = c.text2, modifier = Modifier.weight(1f))
+                Text("${s.reps.size} REPS", style = FpType.micro, color = c.text2)
+            }
             Spacer(Modifier.height(12.dp))
             val maxRom = s.reps.maxOf { it.romDeg }.coerceAtLeast(1.0)
-            Bars(
-                values = s.reps.map { (0.25 + 0.75 * it.romDeg / maxRom).toFloat() },
-                colors = s.reps.map { if (it.valid) c.accent else c.partial },
-                modifier = Modifier.fillMaxWidth().height(80.dp),
-                gap = if (s.reps.size > 16) 3.dp else 6.dp,
-            )
+            val showTicks = s.reps.size <= 14
+            Row(Modifier.fillMaxWidth().height(if (showTicks) 96.dp else 72.dp), horizontalArrangement = Arrangement.spacedBy(if (s.reps.size > 16) 3.dp else 6.dp), verticalAlignment = Alignment.Bottom) {
+                for (r in s.reps) {
+                    val col = when { !r.valid -> c.partial; r.number in faulted -> c.fault; else -> c.accent }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (showTicks) Text(fmt0(r.romDeg, "°"), style = FpType.tick, color = c.text2, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(2.dp)).background(c.sunken), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight((r.romDeg / maxRom).toFloat().coerceIn(0.12f, 1f)).clip(RoundedCornerShape(2.dp)).background(col))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        if (showTicks) Text("${r.number}", style = FpType.tick, color = c.muted)
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(c.accent); Spacer(Modifier.width(6.dp))
-                Text(if (rec.type == ExerciseType.PRESS) "Full lockout" else "Full depth", style = FpType.small, color = c.text2)
+                Dot(c.accent, 6.dp); Spacer(Modifier.width(6.dp))
+                Text("Clean", style = FpType.micro, color = c.text2)
                 Spacer(Modifier.width(14.dp))
-                Dot(c.partial); Spacer(Modifier.width(6.dp))
-                Text("Partial", style = FpType.small, color = c.text2)
+                Dot(c.fault, 6.dp); Spacer(Modifier.width(6.dp))
+                Text("Fault", style = FpType.micro, color = c.text2)
+                Spacer(Modifier.width(14.dp))
+                Dot(c.partial, 6.dp); Spacer(Modifier.width(6.dp))
+                Text("Partial", style = FpType.micro, color = c.text2)
             }
         }
     } else {
         FpCard(Modifier.fillMaxWidth()) {
-            Text("No reps counted", style = FpType.label, color = c.text)
+            Text("NO REPS COUNTED", style = FpType.label, color = c.text)
             Text(
                 "Start each rep from the top position with your whole body in view. ${meta(rec.type).downCue.second}.",
-                style = FpType.small, color = c.muted,
+                style = FpType.body, color = c.text2,
             )
         }
     }
 
-    // What to work on: faults grouped by code, worst first.
+    // Form diagnostics: faults grouped by code, worst first.
     val groups = s.formEvents.groupBy { it.faultCode }.toList().sortedByDescending { it.second.size }
+    Spacer(Modifier.height(20.dp))
+    Text("FORM DIAGNOSTICS", style = FpType.section, color = c.text2)
+    Spacer(Modifier.height(8.dp))
     if (groups.isNotEmpty()) {
-        Spacer(Modifier.height(18.dp))
-        Text("What to work on", style = FpType.h2, color = c.text)
-        Spacer(Modifier.height(10.dp))
         for ((code, evs) in groups) {
             val info = faultInfo(code)
             val depth = isDepthFault(code)
-            val reps = evs.map { it.repNumber }.distinct().sorted().joinToString(", ")
-            FpCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), padding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(
-                        if (depth) FpIcons.ArrowDown else FpIcons.Alert,
-                        if (depth) c.partial else c.fault,
-                        (if (depth) c.partial else c.fault).copy(alpha = 0.15f),
-                    )
-                    Spacer(Modifier.width(12.dp))
+            val reps = evs.map { it.repNumber }.distinct().sorted()
+            FpCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(info.label, style = FpType.label, color = c.text)
-                        Text(
-                            "Rep${if (evs.size > 1) "s" else ""} $reps" + if (info.tip.isNotEmpty()) " · ${info.tip}" else "",
-                            style = FpType.small, color = c.muted,
-                        )
+                        if (info.tip.isNotEmpty()) Text(info.tip.replaceFirstChar { it.uppercase() }, style = FpType.body, color = c.text2)
                     }
-                    Text("×${evs.size}", color = if (depth) c.partialText else c.faultText, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(12.dp))
+                    Badge(
+                        (if (reps.size == 1) "Rep " else "Reps ") + reps.joinToString(", "),
+                        fg = if (depth) c.partialText else c.faultText,
+                        bg = if (depth) c.warnSoft else c.faultSoft,
+                        border = if (depth) c.warnBorder else c.faultBorder,
+                    )
                 }
             }
         }
-    } else if (s.validReps > 0) {
-        Spacer(Modifier.height(18.dp))
-        FpCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(FpIcons.Check, c.accentText, c.sel)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Clean set", style = FpType.label, color = c.text)
-                    Text("No form faults flagged. Nice work.", style = FpType.small, color = c.muted)
-                }
-            }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().clip(CardShape).background(c.validSoft).border(1.dp, c.validBorder, CardShape).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(FpIcons.Check, null, tint = c.accentText, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (s.validReps > 0) "Clean set — zero biomechanical faults flagged." else "No faults flagged.",
+                style = FpType.data, color = c.accentText,
+            )
         }
     }
 
     // Moments to review (video analysis): timestamps of each flagged rep.
     if (rec.source == "video" && s.formEvents.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
-        Text("Moments to review", style = FpType.h2, color = c.text)
+        Text("MOMENTS TO REVIEW", style = FpType.section, color = c.text2)
         Spacer(Modifier.height(10.dp))
         FpCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
             s.formEvents.sortedBy { it.timestampMs }.forEach { e ->
@@ -236,7 +261,7 @@ private fun RepSummaryBody(rec: SetRecord) {
                     Text(
                         fmtClock(e.timestampMs / 1000),
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).padding(end = 12.dp),
-                        color = c.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = c.text2, style = FpType.liveAngle,
                     )
                     Dot(if (e.severity == Severity.CRITICAL && !isDepthFault(e.faultCode)) c.fault else c.partial)
                     Spacer(Modifier.width(10.dp))
@@ -267,7 +292,7 @@ private fun RomSummary(rec: SetRecord) {
         return
     }
     FpCard(Modifier.fillMaxWidth()) {
-        Text("Range reached", style = FpType.label, color = c.text)
+        Text("JOINT RANGES", style = FpType.section, color = c.text2)
         Spacer(Modifier.height(4.dp))
         Text("Min and max angle per joint over the session", style = FpType.small, color = c.muted)
         Spacer(Modifier.height(10.dp))
@@ -277,9 +302,9 @@ private fun RomSummary(rec: SetRecord) {
             Column(Modifier.padding(vertical = 6.dp)) {
                 Row {
                     Text(k.replaceFirstChar { it.uppercase() }, style = FpType.body, color = c.text, modifier = Modifier.weight(1f))
-                    Text("${fmt0(r.minDeg, "°")} – ${fmt0(r.maxDeg, "°")}", style = FpType.small, color = c.text2)
+                    Text("${fmt0(r.minDeg, "°")} – ${fmt0(r.maxDeg, "°")}", style = FpType.liveAngle, color = c.text)
                     Spacer(Modifier.width(10.dp))
-                    Text(fmt0(r.rangeDeg, "°"), style = FpType.label, color = c.accentText)
+                    Text(fmt0(r.rangeDeg, "°"), style = FpType.liveAngle, color = c.accentText)
                 }
                 Spacer(Modifier.height(6.dp))
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(6.dp)) {

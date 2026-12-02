@@ -87,7 +87,12 @@ data class SetRecord(
     val cameraView: String = "SIDE",
     val videoName: String? = null,
     val summary: SetSummary,
+    /** Id in the account's cloud history when it isn't [id] (sets made on the web). */
+    val clientId: String? = null,
+    /** True once this set is stored in the signed-in account. */
+    val synced: Boolean = false,
 ) {
+    val cloudId: String get() = clientId ?: id.toString()
     val type: ExerciseType get() = ExerciseType.fromCode(exercise)
     val isRom: Boolean get() = type == ExerciseType.ROM
 }
@@ -127,6 +132,18 @@ class HistoryStore(context: Context) {
         persist()
     }
 
+    @Synchronized
+    fun markSynced(id: Long) {
+        _sets.update { list -> list.map { if (it.id == id) it.copy(synced = true) else it } }
+        persist()
+    }
+
+    @Synchronized
+    fun replaceAll(list: List<SetRecord>) {
+        _sets.value = list.distinctBy { it.id }.sortedByDescending { it.startedAt }
+        persist()
+    }
+
     fun get(id: Long) = _sets.value.firstOrNull { it.id == id }
 }
 
@@ -136,14 +153,34 @@ object AppGraph {
         private set
     lateinit var history: HistoryStore
         private set
+    lateinit var account: AccountStore
+        private set
 
     /** A finished set that hasn't been saved (or discarded) yet. */
     var pending: SetRecord? = null
+
+    /** Save a finished set on the phone, then to the account when signed in. */
+    fun saveSet(rec: SetRecord) {
+        history.add(rec)
+        account.pushInBackground(rec)
+    }
+
+    fun deleteSet(rec: SetRecord) {
+        history.delete(rec.id)
+        account.deleteInBackground(rec)
+    }
+
+    fun clearAll() {
+        history.clear()
+        account.deleteCloudInBackground()
+    }
 
     fun init(context: Context) {
         if (!::settings.isInitialized) {
             settings = SettingsStore(context.applicationContext)
             history = HistoryStore(context.applicationContext)
+            account = AccountStore(context.applicationContext)
+            account.syncInBackground()
         }
     }
 }

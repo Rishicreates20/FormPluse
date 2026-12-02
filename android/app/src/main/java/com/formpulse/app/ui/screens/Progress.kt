@@ -58,7 +58,7 @@ fun ProgressScreen(onLive: () -> Unit, onAnalyze: () -> Unit) {
         .filterValues { it > 0 }.maxByOrNull { it.value }?.key
     val delta = scoreDelta(all)
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         Text("Your training", style = FpType.display, color = c.text)
         Text(

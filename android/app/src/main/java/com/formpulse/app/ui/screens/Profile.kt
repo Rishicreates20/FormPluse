@@ -29,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +66,12 @@ fun ProfileScreen(onSettings: () -> Unit, onSignIn: () -> Unit) {
     val name = settings.name.ifBlank { "Athlete" }
     val initials = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
     val streak = streakDays(sets)
+    val account by AppGraph.account.session.collectAsStateWithLifecycle()
+    val sync by AppGraph.account.sync.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var confirmSignOut by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Profile", style = FpType.display, color = c.text, modifier = Modifier.weight(1f))
@@ -79,23 +85,23 @@ fun ProfileScreen(onSettings: () -> Unit, onSignIn: () -> Unit) {
         FpCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(60.dp).clip(CircleShape).background(c.sel).border(2.dp, c.accent, CircleShape),
+                    Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(c.sunken).border(1.dp, c.line, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center,
-                ) { Text(initials.ifEmpty { "A" }, color = c.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+                ) { Text(initials.ifEmpty { "A" }, color = c.text, style = FpType.title) }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = FpType.h2, color = c.text)
-                    Text("Training on this phone", style = FpType.small, color = c.text2)
+                    Text(account?.email ?: "Training on this phone", style = FpType.small, color = c.text2, maxLines = 1)
                     Text(
                         "Member since " + localDate(settings.memberSince).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
                         style = FpType.small, color = c.muted,
                     )
                 }
                 Text(
-                    "Edit",
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(c.surface2).clickable { editName = true }
+                    "EDIT",
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, c.strong, RoundedCornerShape(8.dp)).clickable { editName = true }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = c.text, fontWeight = FontWeight.SemiBold,
+                    color = c.text, style = FpType.cta,
                 )
             }
         }
@@ -107,9 +113,28 @@ fun ProfileScreen(onSettings: () -> Unit, onSignIn: () -> Unit) {
         }
         SectionLabel("Account")
         FpCard(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
-            SettingRow("Account", "Not signed in", onClick = onSignIn)
-            Divider()
-            SettingRow("Sync across devices", "Off", onClick = onSignIn)
+            val a = account
+            if (a == null) {
+                SettingRow("Sign in", "Not signed in", sub = "Save sets to your account and see them on the web", onClick = onSignIn)
+            } else {
+                SettingRow("Signed in", a.email, chevron = false)
+                Divider()
+                val syncLabel = when {
+                    sync.busy -> "Syncing…"
+                    sync.error != null -> sync.error!!
+                    sync.lastSync > 0 -> "Synced " + localDate(sync.lastSync).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) +
+                        " " + java.time.Instant.ofEpochMilli(sync.lastSync).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                    else -> "Not synced yet"
+                }
+                SettingRow(
+                    "Sync now", syncLabel,
+                    valueColor = if (sync.error != null) c.faultText else c.muted,
+                    onClick = { if (!sync.busy) scope.launch { runCatching { AppGraph.account.syncNow() } } },
+                )
+                Divider()
+                SettingRow("Sign out", chevron = false, onClick = { confirmSignOut = true })
+            }
         }
         SectionLabel("Training")
         FpCard(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
@@ -128,8 +153,22 @@ fun ProfileScreen(onSettings: () -> Unit, onSignIn: () -> Unit) {
             onDismissRequest = { editName = false },
             title = { Text("Your name") },
             text = { OutlinedTextField(text, { text = it }, singleLine = true) },
-            confirmButton = { TextButton({ AppGraph.settings.update { it.copy(name = text.trim()) }; editName = false }) { Text("Save") } },
+            confirmButton = { TextButton({
+                val n = text.trim()
+                AppGraph.settings.update { it.copy(name = n) }
+                editName = false
+                if (account != null) scope.launch { runCatching { AppGraph.account.saveDisplayName(n) } }
+            }) { Text("Save") } },
             dismissButton = { TextButton({ editName = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out?") },
+            text = { Text("Your sets stay on this phone. New sets won't be saved to your account until you sign in again.") },
+            confirmButton = { TextButton({ AppGraph.account.signOut(); confirmSignOut = false }) { Text("Sign out", color = c.faultText) } },
+            dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } },
         )
     }
     if (pickGoal) {

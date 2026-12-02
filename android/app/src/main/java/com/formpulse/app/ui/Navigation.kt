@@ -64,7 +64,11 @@ fun AppNav(startOnboarding: Boolean) {
             )
         }
         composable(Routes.SIGNIN) {
-            SignInScreen(onSkip = { finishOnboarding(nav, Routes.MAIN) })
+            val leave = {
+                if (AppGraph.settings.state.value.onboarded) nav.popBackStack() else finishOnboarding(nav, Routes.MAIN)
+                Unit
+            }
+            SignInScreen(onDone = leave, onSkip = leave)
         }
         composable(Routes.MAIN) { MainTabs(nav) }
         composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }

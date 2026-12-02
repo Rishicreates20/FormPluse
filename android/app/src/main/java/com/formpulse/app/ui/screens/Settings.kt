@@ -59,7 +59,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val s by AppGraph.settings.state.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(FpIcons.Back, onClick = onBack)
@@ -72,7 +72,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 val on = s.theme == mode
                 Column(
                     Modifier.weight(1f).clip(CardShape).background(if (on) c.sel else c.surface)
-                        .border(if (on) 2.dp else 1.dp, if (on) c.accent else c.line, CardShape)
+                        .border(1.dp, if (on) c.active else c.line, CardShape)
                         .clickable { AppGraph.settings.update { it.copy(theme = mode) } }.padding(8.dp),
                 ) {
                     ThemePreview(mode)
@@ -80,9 +80,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, style = FpType.label, color = c.text, modifier = Modifier.weight(1f))
                         Box(
-                            Modifier.size(18.dp).clip(CircleShape).border(2.dp, if (on) c.accent else c.muted, CircleShape),
+                            Modifier.size(18.dp).clip(CircleShape).border(2.dp, if (on) c.active else c.muted, CircleShape),
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent)) }
+                        ) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(c.active)) }
                     }
                 }
             }
@@ -125,8 +125,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Delete all workout history?") },
-            text = { Text("Every saved set on this phone will be removed. This can't be undone.") },
-            confirmButton = { TextButton({ AppGraph.history.clear(); confirm = false }) { Text("Delete", color = c.faultText) } },
+            text = { Text("Every saved set on this phone, and in your account if you're signed in, will be removed. This can't be undone.") },
+            confirmButton = { TextButton({ AppGraph.clearAll(); confirm = false }) { Text("Delete", color = c.faultText) } },
             dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
         )
     }

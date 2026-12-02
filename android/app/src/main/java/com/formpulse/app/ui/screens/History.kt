@@ -58,16 +58,16 @@ fun HistoryScreen(onOpen: (Long) -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(16.dp))
-        Text("History", style = FpType.display, color = c.text, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("History", style = FpType.display, color = c.text, modifier = Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(14.dp))
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Chip("All", selected = filter == null) { filter = null }
             for (m in EXERCISES) Chip(m.short, selected = filter == m.type.code) { filter = m.type.code }
         }
-        Column(Modifier.padding(horizontal = 20.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(14.dp))
             FpCard(Modifier.fillMaxWidth()) {
                 Row {

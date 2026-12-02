@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -49,21 +50,22 @@ import com.formpulse.engine.Landmarks
 import kotlin.math.max
 import kotlin.math.min
 
-val CardShape = RoundedCornerShape(18.dp)
+val CardShape = RoundedCornerShape(8.dp)
+val PillShape = RoundedCornerShape(50)
 
 @Composable
 fun FpCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
-    padding: PaddingValues = PaddingValues(16.dp),
+    padding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Fp.c
     var m = modifier
         .clip(CardShape)
         .background(if (selected) c.sel else c.surface)
-        .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.line, CardShape)
+        .border(1.dp, if (selected) c.active else c.line, CardShape)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Column(m.padding(padding), content = content)
 }
@@ -80,22 +82,24 @@ fun PrimaryButton(
     Row(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (enabled) c.accent else c.surface2)
-            .clickable(enabled = enabled, onClick = onClick),
+            .height(48.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(CardShape)
+            .background(c.cta)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fg = if (enabled) Color(0xFF0B0E13) else c.muted
         if (icon != null) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
+            Icon(icon, null, tint = c.onCta, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(text.uppercase(), color = c.onCta, style = FpType.cta, maxLines = 1)
     }
 }
 
+/** Secondary ActionButton: surface fill, strong hairline. */
 @Composable
 fun OutlineButton(
     text: String,
@@ -107,19 +111,20 @@ fun OutlineButton(
     val c = Fp.c
     Row(
         modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .border(1.dp, c.line, RoundedCornerShape(28.dp))
+            .height(48.dp)
+            .clip(CardShape)
+            .background(c.surface)
+            .border(1.dp, if (color == c.faultText) c.faultBorder else c.strong, CardShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text.uppercase(), color = color, style = FpType.cta, maxLines = 1)
     }
 }
 
@@ -128,45 +133,97 @@ fun CircleIconButton(icon: ImageVector, modifier: Modifier = Modifier, size: Dp 
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .border(1.dp, Fp.c.line, CircleShape)
+            .border(1.dp, Fp.c.line, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp)) }
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp)) }
+}
+
+/** The logo mark: slate tile, white L-lever, green joint. Fixed colours in every theme. */
+@Composable
+fun BrandMark(size: Dp = 24.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        drawRoundRect(Color(0xFF111316), cornerRadius = CornerRadius(6 * u))
+        drawRoundRect(Color(0x24FFFFFF), topLeft = Offset(0.5f * u, 0.5f * u), size = Size(23 * u, 23 * u), cornerRadius = CornerRadius(5.5f * u), style = Stroke(u))
+        val path = Path().apply { moveTo(7 * u, 6 * u); lineTo(7 * u, 16 * u); lineTo(17 * u, 16 * u) }
+        drawPath(path, Color(0xFFF4F4F2), style = Stroke(2 * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawCircle(Color(0xFF10B981), 2.5f * u, Offset(7 * u, 16 * u))
+    }
 }
 
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Fp.c.accent),
-            contentAlignment = Alignment.Center,
-        ) { Icon(FpIcons.Pulse, null, tint = Color(0xFF0B0E13), modifier = Modifier.size(20.dp)) }
+        BrandMark()
         Spacer(Modifier.width(10.dp))
-        Text("FormPulse", style = FpType.h2, color = Fp.c.text, fontWeight = FontWeight.Bold)
+        Text("FORMPULSE", style = FpType.wordmark, color = Fp.c.text)
+    }
+}
+
+/** StatusPill: sunken capsule, status dot, uppercase micro label. */
+@Composable
+fun StatusPill(label: String, value: String? = null, dot: Color = Fp.c.good, modifier: Modifier = Modifier) {
+    val c = Fp.c
+    Row(
+        modifier.height(24.dp).clip(PillShape).background(c.sunken).border(1.dp, c.line, PillShape).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(6.dp))
+        Text(label.uppercase(), style = FpType.microPill, color = c.text2, maxLines = 1)
+        if (value != null) Text(" · " + value.uppercase(), style = FpType.microPill, color = c.text, maxLines = 1)
+    }
+}
+
+/** Small bordered badge (target, SIDE/FRONT, rep numbers). */
+@Composable
+fun Badge(text: String, fg: Color = Fp.c.text, bg: Color = Fp.c.sunken, border: Color = Fp.c.line) {
+    Text(
+        text,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bg).border(1.dp, border, RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        color = fg, style = FpType.micro, maxLines = 1,
+    )
+}
+
+/** FaultBanner-style note (errors) or a valid-soft note (confirmations). */
+@Composable
+fun Banner(text: String, fault: Boolean = true, modifier: Modifier = Modifier) {
+    val c = Fp.c
+    val bg = if (fault) c.bannerBg else c.validSoft
+    val border = if (fault) c.bannerBorder else c.validBorder
+    val fg = if (fault) c.bannerCue else c.accentText
+    Row(
+        modifier.fillMaxWidth().clip(CardShape).background(bg).border(1.dp, border, CardShape).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (fault) FpIcons.Alert else FpIcons.Check, null, tint = fg, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = FpType.data, color = fg)
     }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = FpType.tiny, color = Fp.c.muted, modifier = modifier.padding(top = 18.dp, bottom = 8.dp))
+    Text(text.uppercase(), style = FpType.section, color = Fp.c.text2, modifier = modifier.padding(top = 20.dp, bottom = 8.dp))
 }
 
 @Composable
 fun Chip(text: String, selected: Boolean = false, color: Color? = null, onClick: (() -> Unit)? = null) {
     val c = Fp.c
     var m = Modifier
-        .clip(RoundedCornerShape(50))
-        .background(if (selected) c.accent else c.surface)
-        .border(1.dp, if (selected) c.accent else c.line, RoundedCornerShape(50))
+        .clip(CardShape)
+        .background(if (selected) c.cta else c.surface)
+        .border(1.dp, if (selected) c.cta else c.line, CardShape)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Text(
         text,
         modifier = m.padding(horizontal = 14.dp, vertical = 8.dp),
-        color = color ?: if (selected) Color(0xFF0B0E13) else c.text2,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
+        color = color ?: if (selected) c.onCta else c.text2,
+        style = FpType.data,
     )
 }
 
@@ -175,26 +232,26 @@ fun Chip(text: String, selected: Boolean = false, color: Color? = null, onClick:
 fun Tag(text: String, fg: Color, bg: Color) {
     Text(
         text,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp),
-        color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp),
+        color = fg, style = FpType.data,
     )
 }
 
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val c = Fp.c
-    Row(Modifier.clip(RoundedCornerShape(50)).background(c.bg).padding(3.dp)) {
+    Row(Modifier.clip(CardShape).background(c.sunken).border(1.dp, c.line, CardShape).padding(3.dp)) {
         for ((v, label) in options) {
             val on = v == selected
             Text(
-                label,
+                label.uppercase(),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) c.accent else Color.Transparent)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (on) c.cta else Color.Transparent)
                     .clickable { onSelect(v) }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
-                color = if (on) Color(0xFF0B0E13) else c.text2,
-                fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                color = if (on) c.onCta else c.text2,
+                style = FpType.cta,
             )
         }
     }
@@ -203,18 +260,19 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
 @Composable
 fun StatCell(value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = Fp.c.text) {
     Column(modifier) {
-        Text(value, style = FpType.number, color = valueColor)
-        Text(label, style = FpType.small, color = Fp.c.muted)
+        Text(label.uppercase(), style = FpType.section, color = Fp.c.text2, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(value, style = FpType.metric.copy(fontSize = 24.sp, lineHeight = 30.sp), color = valueColor)
     }
 }
 
 @Composable
 fun MiniStatCard(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null, valueColor: Color = Fp.c.text) {
     FpCard(modifier, padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(label, style = FpType.small, color = Fp.c.muted)
+        Text(label.uppercase(), style = FpType.section, color = Fp.c.text2, maxLines = 1)
         Spacer(Modifier.height(4.dp))
-        Text(value, style = FpType.number.copy(fontSize = 24.sp), color = valueColor)
-        if (sub != null) Text(sub, style = FpType.small, color = Fp.c.muted)
+        Text(value, style = FpType.metric, color = valueColor, maxLines = 1)
+        if (sub != null) Text(sub, style = FpType.micro, color = Fp.c.text2)
     }
 }
 
@@ -230,9 +288,10 @@ fun ScoreBadge(score: Double?, size: Dp = 44.dp) {
     val c = Fp.c
     val col = scoreColor(score, c.accentText, c.partialText, c.faultText)
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.16f)),
+        Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(col.copy(alpha = 0.15f))
+            .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center,
-    ) { Text(fmt0(score), color = col, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+    ) { Text(fmt0(score), color = col, style = FpType.liveAngle.copy(fontSize = 15.sp)) }
 }
 
 @Composable
@@ -241,15 +300,15 @@ fun ScoreRing(score: Double?, modifier: Modifier = Modifier, diameter: Dp = 116.
     val col = scoreColor(score, c.accent, c.partial, c.fault)
     Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val sw = 11.dp.toPx()
+            val sw = 6.dp.toPx()
             val inset = sw / 2
             val sz = Size(size.width - sw, size.height - sw)
             drawArc(c.track, 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(sw))
             drawArc(col, -90f, 360f * ((score ?: 0.0) / 100.0).toFloat(), false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(fmt0(score), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = c.text)
-            Text("form score", style = FpType.small, color = c.muted)
+            Text(fmt0(score), style = FpType.score.copy(fontSize = 34.sp, lineHeight = 38.sp), color = c.text)
+            Text("FORM SCORE", style = FpType.section, color = c.text2)
         }
     }
 }
@@ -263,14 +322,14 @@ fun LineChart(values: List<Double?>, modifier: Modifier = Modifier, min: Double 
         val h = size.height
         for (g in 0..2) {
             val y = h * g / 2f
-            drawLine(c.line, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+            drawLine(c.line, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
         }
         val pts = values.mapIndexedNotNull { i, v ->
             v?.let { Offset(if (values.size <= 1) w else w * i / (values.size - 1f), (h - (h * ((it - min) / (max - min))).toFloat()).coerceIn(0f, h)) }
         }
         if (pts.isEmpty()) return@Canvas
         val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
-        drawPath(path, c.accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, c.accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
         drawCircle(c.accent, 4.dp.toPx(), pts.last())
     }
 }
@@ -287,10 +346,10 @@ fun SettingRow(title: String, value: String? = null, valueColor: Color = Fp.c.mu
     if (onClick != null) m = m.clickable(onClick = onClick)
     Row(m.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = FpType.body, color = c.text, fontWeight = FontWeight.Medium)
-            if (sub != null) Text(sub, style = FpType.small, color = c.muted)
+            Text(title, style = FpType.body, color = c.text)
+            if (sub != null) Text(sub, style = FpType.data, color = c.text2)
         }
-        if (value != null) Text(value, style = FpType.small, color = valueColor)
+        if (value != null) Text(value, style = FpType.data, color = valueColor, maxLines = 1, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
         trailing?.invoke(this)
         if (chevron) {
             Spacer(Modifier.width(6.dp))
@@ -301,7 +360,7 @@ fun SettingRow(title: String, value: String? = null, valueColor: Color = Fp.c.mu
 
 @Composable
 fun Divider() {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Fp.c.line))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Fp.c.line))
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -320,9 +379,11 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit) {
                     Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(t.icon, t.label, tint = if (on) c.accentText else c.muted, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(3.dp))
-                    Text(t.label, fontSize = 12.sp, color = if (on) c.accentText else c.muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    Icon(t.icon, t.label, tint = if (on) c.text else c.muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(t.label.uppercase(), style = FpType.microPill, color = if (on) c.text else c.muted)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(16.dp).height(2.dp).clip(PillShape).background(if (on) c.accent else Color.Transparent))
                 }
             }
         }
@@ -422,8 +483,8 @@ fun Dot(color: Color, size: Dp = 8.dp) {
 
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, bg: Color, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(bg), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+    Box(Modifier.size(size).clip(CardShape).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 

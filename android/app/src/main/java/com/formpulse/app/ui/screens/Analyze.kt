@@ -139,7 +139,7 @@ fun AnalyzeScreen(onBack: () -> Unit, onResult: () -> Unit) {
             Analyzing(p, type) { job?.cancel(); progress = null }
             return@Column
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(14.dp))
             Box(
                 Modifier.fillMaxWidth().height(170.dp).clip(CardShape).background(c.surface)
@@ -200,7 +200,7 @@ fun AnalyzeScreen(onBack: () -> Unit, onResult: () -> Unit) {
 @Composable
 private fun StepRow(active: Int) {
     val c = Fp.c
-    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf("Choose video", "Analyze", "Review").forEachIndexed { i, label ->
             val n = i + 1
             val done = n < active
@@ -209,8 +209,8 @@ private fun StepRow(active: Int) {
                 Modifier.size(22.dp).clip(CircleShape).background(if (done || on) c.accent else c.surface2),
                 contentAlignment = Alignment.Center,
             ) {
-                if (done) Icon(FpIcons.Check, null, tint = Color(0xFF0B0E13), modifier = Modifier.size(13.dp))
-                else Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF0B0E13) else c.muted)
+                if (done) Icon(FpIcons.Check, null, tint = Color(0xFF090A0B), modifier = Modifier.size(13.dp))
+                else Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF090A0B) else c.muted)
             }
             Spacer(Modifier.width(6.dp))
             Text(label, style = FpType.small, color = if (on) c.text else c.muted)
@@ -223,9 +223,9 @@ private fun StepRow(active: Int) {
 private fun Analyzing(p: VideoProgress, type: ExerciseType, onCancel: () -> Unit) {
     val c = Fp.c
     val frac = if (p.total > 0) p.frame.toFloat() / p.total else 0f
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().height(260.dp).clip(CardShape).background(Color(0xFF0B0E13))) {
+        Box(Modifier.fillMaxWidth().height(260.dp).clip(CardShape).background(Color(0xFF090A0B))) {
             GridBackground(Modifier.fillMaxSize())
             SkeletonOverlay(p.preview, c.accent, Modifier.fillMaxSize().padding(8.dp))
         }

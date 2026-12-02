@@ -82,10 +82,10 @@ import com.formpulse.engine.Severity
 import com.formpulse.engine.Side
 import kotlinx.coroutines.delay
 
-private val Amber = Color(0xFFFFB547)
-private val Lime = Color(0xFFC8F04A)
-private val Ink = Color(0xFF0B0E13)
-private val Panel = Color(0xF2151A22)
+private val Amber = Color(0xFFF59E0B)
+private val Lime = Color(0xFF10B981)
+private val Ink = Color(0xFF090A0B)
+private val Panel = Color(0xD9111316)
 
 /** Live form checks shown as tags: fault codes -> OK label. */
 private fun checksFor(type: ExerciseType): List<Pair<List<String>, String>> = when (type) {
@@ -134,7 +134,7 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
         // The camera gets its own area (whole frame visible, nothing hidden under the
         // panels), so "in frame" means the user can really see their whole body.
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF11151C)),
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF090A0B)),
         ) {
             GridBackground(Modifier.fillMaxSize())
             if (hasCamera) {
@@ -154,7 +154,7 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
             }
             ui.error?.let {
                 Text(it, color = Color.White, style = FpType.small,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCCFF7A66)).padding(12.dp))
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xE6450A0A)).padding(12.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -166,13 +166,13 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
                 Spacer(Modifier.height(10.dp))
             }
             Row(
-                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFF2F5F8))
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF4F4F2))
                     .clickable { vm.endSet() },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(FpIcons.Stop, null, tint = Ink, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("End set", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("END SET", color = Ink, style = FpType.cta)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -181,7 +181,7 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
 
 @Composable
 private fun Pill(content: @Composable () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Panel).padding(horizontal = 16.dp, vertical = 10.dp)) { content() }
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp)) { content() }
 }
 
 @Composable
@@ -196,9 +196,10 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
             LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
             Pill {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFF5A4E)))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Lime))
                     Spacer(Modifier.width(8.dp))
-                    Text("${m.short} · ${fmtClock(((now - ui.liveStartMs) / 1000).coerceAtLeast(0))}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(m.short.uppercase() + " · ", color = Color(0xFFA1A1AA), style = FpType.label)
+                    Text(fmtClock(((now - ui.liveStartMs) / 1000).coerceAtLeast(0)), color = Color.White, style = FpType.liveAngle)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -206,7 +207,7 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
         } else {
             CircleIconButton(FpIcons.Back, bg = panel, onClick = onClose)
             Spacer(Modifier.weight(1f))
-            Pill { Text("Set up · ${m.short}", color = Color.White, fontWeight = FontWeight.SemiBold) }
+            Pill { Text("SET UP · ${m.short.uppercase()}", color = Color.White, style = FpType.label) }
             Spacer(Modifier.weight(1f))
             CircleIconButton(FpIcons.Flip, bg = panel) { vm.flipCamera() }
         }
@@ -217,21 +218,21 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
 private fun FramingBanner(ui: SessionUi) {
     val ok = ui.framing.inFrame
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (ok) Lime else Amber).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (ok) Lime else Amber).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(if (ok) FpIcons.Check else FpIcons.ArrowUp, null, tint = Ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(ui.framing.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(ui.framing.detail, color = Ink.copy(alpha = 0.8f), fontSize = 13.sp)
+            Text(ui.framing.title.uppercase(), color = Ink, style = FpType.label)
+            Text(ui.framing.detail, color = Ink.copy(alpha = 0.8f), style = FpType.data)
         }
     }
 }
 
 @Composable
 private fun DarkPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).border(1.dp, Color(0xFF2A3240), RoundedCornerShape(20.dp)).padding(16.dp)) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(16.dp)) {
         content()
     }
 }
@@ -250,7 +251,7 @@ private fun CheckRow(text: String, ok: Boolean) {
     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (ok) FpIcons.Check else FpIcons.Alert, null, tint = if (ok) Lime else Amber, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
-        Text(text, color = Color(0xFFF2F5F8), fontSize = 15.sp)
+        Text(text, color = Color(0xFFF4F4F2), fontSize = 15.sp)
     }
 }
 
@@ -258,7 +259,7 @@ private fun CheckRow(text: String, ok: Boolean) {
 private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) {
     val use3d = AppGraph.settings.state.value.use3d
     val probe = remember(type) { type.create(use3d) }
-    val muted = Color(0xFF9AA6B5)
+    val muted = Color(0xFFA1A1AA)
     val inFrame = ui.framing.inFrame || ui.stage == Stage.COUNTDOWN
     DarkPanel {
         if (!inFrame) {
@@ -272,7 +273,7 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                     if (type == ExerciseType.SQUAT || type == ExerciseType.LUNGE)
                         "Side view tracks depth and torso lean best. Use front view to check knee cave."
                     else "Side view gives the cleanest joint angles for this exercise.",
-                    color = Color(0xFFC9D1DB), fontSize = 14.sp,
+                    color = Color(0xFFA1A1AA), fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
                 CheckRow(if (type == ExerciseType.PUSHUP) "Phone on the floor, side-on" else "Phone upright at hip height", true)
@@ -312,18 +313,18 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
         ui.stage == Stage.COUNTDOWN -> PrimaryButton("Start set in ${ui.countdown}", icon = FpIcons.Play) { vm.cancelCountdown() }
         ui.framing.inFrame -> PrimaryButton("Start set", icon = FpIcons.Play) { vm.startCountdown() }
         else -> Box(
-            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1E2530))
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF16191D)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(8.dp))
                 .clickable { vm.startCountdown() },
             contentAlignment = Alignment.Center,
-        ) { Text(if (ui.framing.hasPose) "Waiting for full body…" else "Looking for you…", color = Color(0xFFC9D1DB), fontSize = 17.sp, fontWeight = FontWeight.Medium) }
+        ) { Text((if (ui.framing.hasPose) "Waiting for full body…" else "Looking for you…").uppercase(), color = Color(0xFFA1A1AA), style = FpType.cta) }
     }
 }
 
 @Composable
 private fun SetupStat(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier) {
-        Text(label, color = Color(0xFF9AA6B5), fontSize = 13.sp)
-        Text(value, color = color, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(label.uppercase(), color = Color(0xFFA1A1AA), style = FpType.section, maxLines = 1)
+        Text(value, color = color, style = FpType.metric)
     }
 }
 
@@ -332,7 +333,7 @@ private fun TargetPicker(value: Int, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(Ink).border(1.dp, Color(0xFF2A3240), RoundedCornerShape(12.dp))
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Ink).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp))
                 .clickable { open = true }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -351,21 +352,22 @@ private fun TargetPicker(value: Int, onPick: (Int) -> Unit) {
 @Composable
 private fun RepHeader(ui: SessionUi, type: ExerciseType) {
     Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text("Valid reps", color = Color(0xFFC9D1DB), fontSize = 13.sp)
-            Text(
-                "${ui.reps}",
-                color = Lime, fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 64.sp,
-            )
-            Text(
-                "+${ui.partials} partial" + if (ui.targetReps > 0) " · goal ${ui.targetReps}" else "",
-                color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            )
+        Column(Modifier.clip(RoundedCornerShape(8.dp)).background(Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text("VALID REPS", color = Color(0xFFA1A1AA), style = FpType.section)
+            Spacer(Modifier.height(2.dp))
+            Text(ui.reps.toString().padStart(2, '0'), color = Color(0xFFF4F4F2), style = FpType.repHero)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${ui.partials}", color = if (ui.partials > 0) Color(0xFFFBBF24) else Color(0xFFA1A1AA), style = FpType.liveAngle.copy(fontSize = 11.sp))
+                Text(" PARTIAL" + if (ui.targetReps > 0) " · GOAL " else "", color = Color(0xFFA1A1AA), style = FpType.micro)
+                if (ui.targetReps > 0) Text("${ui.targetReps}", color = Color(0xFFA1A1AA), style = FpType.liveAngle.copy(fontSize = 11.sp))
+            }
         }
         Spacer(Modifier.weight(1f))
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.End) {
-            Text("Phase", color = Color(0xFFC9D1DB), fontSize = 13.sp)
-            Text(phaseLabel(type, ui.phase), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.clip(RoundedCornerShape(8.dp)).background(Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.End) {
+            Text("PHASE", color = Color(0xFFA1A1AA), style = FpType.section)
+            Spacer(Modifier.height(2.dp))
+            Text(phaseLabel(type, ui.phase).uppercase(), color = Color.White, style = FpType.label)
         }
     }
 }
@@ -379,24 +381,24 @@ private fun LivePanel(ui: SessionUi, type: ExerciseType) {
     val warn = ui.faults.firstOrNull()
     // Cue card: live fault > recent rep message > phase cue.
     val (title, sub, icon, bg) = when {
-        critical != null -> Quad(critical.message, "Form check", FpIcons.Alert, Color(0xE6FF7A66))
-        warn != null -> Quad(warn.message, "Almost: watch this", FpIcons.Alert, Color(0xE6FFB547))
-        ui.message.startsWith("Rep ") -> Quad(ui.message.substringBefore(":"), ui.message.substringAfter(": ").replaceFirstChar { it.uppercase() }, FpIcons.Check, Color(0xE6C8F04A))
-        ui.phase == Phase.IDLE -> Quad("Get into position", ui.message, FpIcons.ArrowUp, Color(0xE62A3240))
-        ui.phase == Phase.BOTTOM -> Quad(m.bottomCue.first, m.bottomCue.second, if (decreasing) FpIcons.ArrowUp else FpIcons.ArrowDown, Color(0xE62A3240))
-        ui.phase == Phase.ASCENDING -> Quad(m.upCue.first, m.upCue.second, if (decreasing) FpIcons.ArrowUp else FpIcons.ArrowDown, Color(0xE62A3240))
-        else -> Quad(m.downCue.first, m.downCue.second, if (decreasing) FpIcons.ArrowDown else FpIcons.ArrowUp, Color(0xE62A3240))
+        critical != null -> Quad(critical.message, "Form check", FpIcons.Alert, Color(0xE6450A0A))
+        warn != null -> Quad(warn.message, "Almost: watch this", FpIcons.Alert, Color(0xE6F59E0B))
+        ui.message.startsWith("Rep ") -> Quad(ui.message.substringBefore(":"), ui.message.substringAfter(": ").replaceFirstChar { it.uppercase() }, FpIcons.Check, Color(0xE610B981))
+        ui.phase == Phase.IDLE -> Quad("Get into position", ui.message, FpIcons.ArrowUp, Color(0xD9111316))
+        ui.phase == Phase.BOTTOM -> Quad(m.bottomCue.first, m.bottomCue.second, if (decreasing) FpIcons.ArrowUp else FpIcons.ArrowDown, Color(0xD9111316))
+        ui.phase == Phase.ASCENDING -> Quad(m.upCue.first, m.upCue.second, if (decreasing) FpIcons.ArrowUp else FpIcons.ArrowDown, Color(0xD9111316))
+        else -> Quad(m.downCue.first, m.downCue.second, if (decreasing) FpIcons.ArrowDown else FpIcons.ArrowUp, Color(0xD9111316))
     }
-    val dark = bg == Color(0xE6C8F04A) || bg == Color(0xE6FFB547)
+    val dark = bg == Color(0xE610B981) || bg == Color(0xE6F59E0B)
     val fg = if (dark) Ink else Color.White
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(bg).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(title.uppercase(), color = fg, style = FpType.label.copy(fontSize = 14.sp))
             if (sub.isNotBlank()) Text(sub, color = fg.copy(alpha = 0.75f), fontSize = 14.sp)
         }
     }
@@ -412,16 +414,17 @@ private fun LivePanel(ui: SessionUi, type: ExerciseType) {
             val frac = ui.angle?.let { ((lo - it) / (lo - hi)).coerceIn(0.0, 1.0) } ?: 0.0
             val marker = ((lo - bottom) / (lo - hi)).coerceIn(0.0, 1.0)
             Row {
-                Text("${m.angleName} · ${fmt0(ui.angle, "°")}", color = Color(0xFFF2F5F8), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text("Target ${m.targetOp} ${bottom.toInt()}°", color = Color(0xFFC9D1DB), fontSize = 14.sp)
+                Text(m.angleName.uppercase() + "  ", color = Color(0xFFA1A1AA), style = FpType.section)
+                Text(fmt0(ui.angle, "°"), color = Color(0xFFF4F4F2), style = FpType.liveAngle, modifier = Modifier.weight(1f))
+                Text("TARGET ${m.targetOp} ${bottom.toInt()}°", color = Color(0xFFA1A1AA), style = FpType.liveAngle.copy(fontSize = 11.sp))
             }
             Spacer(Modifier.height(10.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
                 val w = maxWidth
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF2A3240)))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x1AFFFFFF)))
                 Box(
                     Modifier.align(Alignment.CenterStart).width(w * frac.toFloat()).height(8.dp).clip(RoundedCornerShape(4.dp))
-                        .background(if (frac >= marker) Lime else Color(0xFFC9D1DB)),
+                        .background(if (frac >= marker) Lime else Color(0xFFA1A1AA)),
                 )
                 Box(Modifier.offset(x = w * marker.toFloat() - 1.dp).width(2.dp).height(14.dp).background(Color.White))
             }
@@ -430,11 +433,11 @@ private fun LivePanel(ui: SessionUi, type: ExerciseType) {
                 val active = ui.faults.map { it.code }.toSet()
                 for ((codes, okLabel) in checksFor(type)) {
                     val hit = ui.faults.firstOrNull { it.code in codes }
-                    if (hit == null) Tag(okLabel, Lime, Color(0x33C8F04A))
-                    else Tag(com.formpulse.app.ui.faultInfo(hit.code).label, if (hit.severity == Severity.CRITICAL) Color(0xFFFF7A66) else Amber, Color(0x33FF7A66))
+                    if (hit == null) Tag(okLabel, Lime, Color(0x2610B981))
+                    else Tag(com.formpulse.app.ui.faultInfo(hit.code).label, if (hit.severity == Severity.CRITICAL) Color(0xFFF87171) else Amber, Color(0x26EF4444))
                 }
-                if (active.isEmpty() && ui.lastTempo == null && checksFor(type).isEmpty()) Tag("Tracking", Lime, Color(0x33C8F04A))
-                ui.lastTempo?.let { Tag("Tempo ${fmt1(it, " s")}", Color(0xFFF2F5F8), Color(0xFF2A3240)) }
+                if (active.isEmpty() && ui.lastTempo == null && checksFor(type).isEmpty()) Tag("Tracking", Lime, Color(0x2610B981))
+                ui.lastTempo?.let { Tag("Tempo ${fmt1(it, " s")}", Color(0xFFF4F4F2), Color(0x1AFFFFFF)) }
             }
         }
     }
@@ -446,23 +449,23 @@ private data class Quad(val title: String, val sub: String, val icon: ImageVecto
 private fun RomPanel(ui: SessionUi) {
     DarkPanel {
         Column {
-            Text("Range of motion", color = Lime, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Move slowly to your end range. No reps are counted.", color = Color(0xFFC9D1DB), fontSize = 13.sp)
+            Text("RANGE OF MOTION", color = Color(0xFF34D399), style = FpType.section)
+            Text("Move slowly to your end range. No reps are counted.", color = Color(0xFFA1A1AA), fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
             Row {
                 for ((label, wgt) in listOf("Joint" to 2f, "Now" to 1f, "Min" to 1f, "Max" to 1f)) {
-                    Text(label, color = Color(0xFF9AA6B5), fontSize = 12.sp, modifier = Modifier.weight(wgt))
+                    Text(label, color = Color(0xFFA1A1AA), fontSize = 12.sp, modifier = Modifier.weight(wgt))
                 }
             }
             val keys = listOf("shoulder", "elbow", "hip", "knee").flatMap { j -> listOf("left $j", "right $j") }.filter { it in ui.romStats }
-            if (keys.isEmpty()) Text("Waiting for joints…", color = Color(0xFFC9D1DB), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            if (keys.isEmpty()) Text("Waiting for joints…", color = Color(0xFFA1A1AA), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             for (k in keys) {
                 val (lo, hi) = ui.romStats.getValue(k)
                 Row(Modifier.padding(vertical = 3.dp)) {
                     Text(k.replaceFirstChar { it.uppercase() }, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(2f))
-                    Text(fmt0(ui.rom[k], "°"), color = Lime, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(fmt0(lo, "°"), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(fmt0(hi, "°"), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(fmt0(ui.rom[k], "°"), color = Color(0xFF34D399), style = FpType.liveAngle, modifier = Modifier.weight(1f))
+                    Text(fmt0(lo, "°"), color = Color.White, style = FpType.liveAngle, modifier = Modifier.weight(1f))
+                    Text(fmt0(hi, "°"), color = Color.White, style = FpType.liveAngle, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -478,7 +481,7 @@ private fun NoCamera(asked: Boolean, onAsk: () -> Unit) {
             Text(
                 if (asked) "FormPulse can't see you without the camera. Allow it here, or in Android Settings > Apps > FormPulse > Permissions."
                 else "Frames are processed on this phone and never uploaded.",
-                color = Color(0xFFC9D1DB), fontSize = 14.sp,
+                color = Color(0xFFA1A1AA), fontSize = 14.sp,
             )
             Spacer(Modifier.height(14.dp))
             PrimaryButton("Allow camera", onClick = onAsk)

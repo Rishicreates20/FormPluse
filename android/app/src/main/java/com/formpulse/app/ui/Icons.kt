@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** Line icons (24 px grid, 2 px stroke) drawn for FormPulse. Tinted by Icon(). */
+/** Line icons (24 px grid, 1.75 px stroke) drawn for FormPulse. Tinted by Icon(). */
 object FpIcons {
     private fun line(name: String, vararg paths: String, filled: List<String> = emptyList()): ImageVector {
         val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
@@ -16,7 +16,7 @@ object FpIcons {
             b.addPath(
                 pathData = addPathNodes(d),
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2f,
+                strokeLineWidth = 1.75f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )

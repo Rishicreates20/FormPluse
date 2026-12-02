@@ -24,6 +24,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formpulse.app.data.AppGraph
 import com.formpulse.app.data.weekStats
 import com.formpulse.app.ui.Bars
+import com.formpulse.app.ui.Badge
+import com.formpulse.app.ui.StatusPill
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.Color
 import com.formpulse.app.ui.CircleIconButton
 import com.formpulse.app.ui.EXERCISES
 import com.formpulse.app.ui.FpCard
@@ -38,6 +42,16 @@ import com.formpulse.app.ui.theme.FpType
 import com.formpulse.engine.ExerciseType
 import java.time.LocalDate
 
+/** Target zone and joint line from the design system's ExerciseSelectorCard. */
+private val SELECTOR = mapOf(
+    ExerciseType.SQUAT to Triple("Knee · hip–knee–ankle", "≤ 95°", "SIDE"),
+    ExerciseType.PUSHUP to Triple("Elbow · shoulder–elbow–wrist", "≤ 90°", "SIDE"),
+    ExerciseType.CURL to Triple("Elbow · shoulder–elbow–wrist", "< 45°", "SIDE"),
+    ExerciseType.LUNGE to Triple("Front knee", "≤ 115°", "SIDE"),
+    ExerciseType.PRESS to Triple("Elbow lockout", "> 150°", "SIDE"),
+    ExerciseType.ROM to Triple("Stretch, no reps", "ROM", "SIDE"),
+)
+
 @Composable
 fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnalyze: () -> Unit) {
     val c = Fp.c
@@ -48,25 +62,32 @@ fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnaly
     val todayIdx = LocalDate.now().dayOfWeek.value - 1
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Logo(Modifier.weight(1f))
-                CircleIconButton(FpIcons.Video, onClick = onAnalyze)
+                CircleIconButton(FpIcons.Upload, size = 36.dp, onClick = onAnalyze)
                 Spacer(Modifier.width(8.dp))
-                CircleIconButton(FpIcons.Settings, onClick = onSettings)
+                CircleIconButton(FpIcons.Settings, size = 36.dp, onClick = onSettings)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
+            StatusPill("On-device", "30 FPS")
+            Spacer(Modifier.height(14.dp))
+            Text("Real-time joint tracking.", style = FpType.hero, color = c.text)
+            Text("Zero cloud video.", style = FpType.hero, color = c.text2)
+            Spacer(Modifier.height(10.dp))
+            Text("Count valid reps, catch form breakdown, and audit ROM set by set.", style = FpType.body, color = c.text2)
+            Spacer(Modifier.height(20.dp))
             FpCard(Modifier.fillMaxWidth()) {
-                Row {
-                    Text("This week", style = FpType.label, color = c.text, modifier = Modifier.weight(1f))
-                    Text("Mon – Sun", style = FpType.small, color = c.muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("THIS WEEK", style = FpType.section, color = c.text2, modifier = Modifier.weight(1f))
+                    Text("Mon – Sun", style = FpType.micro, color = c.muted)
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Row {
                     StatCell("${week.sets}", "Sets", Modifier.weight(1f))
                     StatCell("${week.validReps}", "Valid reps", Modifier.weight(1.2f))
-                    StatCell(fmt0(week.avgScore), "Avg form score", Modifier.weight(1.4f), valueColor = c.accentText)
+                    StatCell(fmt0(week.avgScore), "Avg form", Modifier.weight(1.2f), valueColor = c.accentText)
                 }
                 Spacer(Modifier.height(14.dp))
                 val max = (week.perDay.maxOrNull() ?: 0).coerceAtLeast(1)
@@ -74,42 +95,49 @@ fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnaly
                     values = week.perDay.map { it.toFloat() / max },
                     colors = week.perDay.indices.map { if (it <= todayIdx) c.accent else c.line },
                     modifier = Modifier.fillMaxWidth().height(40.dp),
-                    gap = 8.dp,
+                    gap = 6.dp, radius = 2.dp, emptyColor = c.sunken,
                 )
             }
-            Spacer(Modifier.height(22.dp))
-            Text("Pick an exercise", style = FpType.h2, color = c.text)
-            Spacer(Modifier.height(12.dp))
-            EXERCISES.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { m ->
-                        val on = m.type == selected
-                        FpCard(
-                            Modifier.weight(1f).height(104.dp),
-                            selected = on,
-                            onClick = { AppGraph.settings.update { it.copy(lastExercise = m.type) } },
-                        ) {
-                            Icon(m.icon, null, tint = if (on) c.accentText else c.text, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.weight(1f))
-                            Text(m.label, style = FpType.label, color = c.text)
-                            Text(m.joint, style = FpType.small, color = c.muted)
+            Spacer(Modifier.height(24.dp))
+            Row {
+                Text("PICK A MOVEMENT", style = FpType.section, color = c.text2, modifier = Modifier.weight(1f))
+                Text("TARGET · VIEW", style = FpType.section, color = c.text2)
+            }
+            Spacer(Modifier.height(8.dp))
+            for (m in EXERCISES) {
+                val on = m.type == selected
+                val (joint, target, view) = SELECTOR.getValue(m.type)
+                FpCard(
+                    Modifier.fillMaxWidth(),
+                    selected = on,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    onClick = { AppGraph.settings.update { it.copy(lastExercise = m.type) } },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.label.uppercase(), style = FpType.selectorName, color = c.text)
+                            Text(joint, style = FpType.data, color = c.text2, modifier = Modifier.padding(top = 2.dp))
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Badge(target)
+                        Spacer(Modifier.width(8.dp))
+                        Badge(view, fg = c.text2, bg = Color.Transparent)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(6.dp))
         }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             val m = meta(selected)
             PrimaryButton(
                 if (selected == ExerciseType.ROM) "Start range of motion" else "Start ${m.label.lowercase()} set",
                 icon = FpIcons.Play,
             ) { onStart(selected) }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(FpIcons.Lock, null, tint = c.muted, modifier = Modifier.size(13.dp))
+                Icon(FpIcons.Lock, null, tint = c.muted, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Runs on your phone. No video leaves the device.", style = FpType.small, color = c.muted)
+                Text("Runs on your phone. No video leaves the device.", style = FpType.micro, color = c.text2)
             }
         }
     }
