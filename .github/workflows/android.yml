@@ -93,8 +93,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="android-preview-${GITHUB_REF_NAME//\//-}"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            # main gets a stable tag, so the README's download link never changes.
+            TAG="android-latest"; TITLE="FormPulse for Android (latest)"; KIND="--latest"
+          else
+            TAG="android-preview-${GITHUB_REF_NAME//\//-}"; TITLE="FormPulse Android preview (${GITHUB_REF_NAME})"; KIND="--prerelease"
+          fi
           gh release delete "$TAG" --cleanup-tag --yes || true
-          gh release create "$TAG" FormPulse.apk --prerelease --target "$GITHUB_SHA" \
-            --title "FormPulse Android preview (${GITHUB_REF_NAME})" \
-            --notes "Debug-signed preview APK built from ${GITHUB_SHA}. Install on Android 9+ (allow installs from your browser)."
+          gh release create "$TAG" FormPulse.apk $KIND --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes "Debug-signed APK built from ${GITHUB_SHA}. Install on Android 9+ (allow installs from your browser)."
