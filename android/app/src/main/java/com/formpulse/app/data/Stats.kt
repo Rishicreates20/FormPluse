@@ -50,3 +50,76 @@ fun scoreDelta(sets: List<SetRecord>, n: Int = 30, today: LocalDate = LocalDate.
     if (recent.isEmpty() || older.isEmpty()) return null
     return recent.average() - older.average()
 }
+
+/** Longest run of consecutive days with at least one set. */
+fun bestStreak(sets: List<SetRecord>): Int {
+    val days = sets.map { localDate(it.startedAt) }.toSortedSet()
+    var best = 0
+    var run = 0
+    var prev: LocalDate? = null
+    for (d in days) {
+        run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1
+        best = maxOf(best, run)
+        prev = d
+    }
+    return best
+}
+
+data class WeekBucket(
+    val monday: LocalDate,
+    val sets: Int,
+    val validReps: Int,
+    val partialReps: Int,
+    val avgScore: Double?,
+    val activeDays: Int,
+)
+
+/** The last [weeks] Monday-based weeks, oldest first, the current week last. */
+fun weeklyBuckets(sets: List<SetRecord>, weeks: Int = 12, today: LocalDate = LocalDate.now()): List<WeekBucket> {
+    val thisMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    return (weeks - 1 downTo 0).map { back ->
+        val mon = thisMonday.minusWeeks(back.toLong())
+        val sun = mon.plusDays(6)
+        val wk = sets.filter { val d = localDate(it.startedAt); !d.isBefore(mon) && !d.isAfter(sun) }
+        val scores = wk.mapNotNull { it.summary.formScore }
+        WeekBucket(
+            monday = mon,
+            sets = wk.size,
+            validReps = wk.sumOf { it.summary.validReps },
+            partialReps = wk.sumOf { it.summary.partialReps },
+            avgScore = scores.takeIf { it.isNotEmpty() }?.average(),
+            activeDays = wk.map { localDate(it.startedAt) }.toSet().size,
+        )
+    }
+}
+
+data class ExerciseRollup(
+    val exercise: String,
+    val sets: Int,
+    val validReps: Int,
+    val avgScore: Double?,
+    /** Change in average score against the previous window of the same length. */
+    val scoreDelta: Double?,
+    val lastDay: LocalDate,
+)
+
+/** Per-exercise totals over the last [n] days, most reps first. ROM sessions are left out. */
+fun exerciseRollup(sets: List<SetRecord>, n: Int = 28, today: LocalDate = LocalDate.now()): List<ExerciseRollup> {
+    val from = today.minusDays((n - 1).toLong())
+    val prevFrom = from.minusDays(n.toLong())
+    val reps = sets.filter { !it.isRom }
+    val cur = reps.filter { val d = localDate(it.startedAt); !d.isBefore(from) && !d.isAfter(today) }
+    return cur.groupBy { it.type.code }.map { (code, list) ->
+        val prev = reps.filter { it.type.code == code && localDate(it.startedAt).let { d -> !d.isBefore(prevFrom) && d.isBefore(from) } }
+        val a = list.mapNotNull { it.summary.formScore }.takeIf { it.isNotEmpty() }?.average()
+        val b = prev.mapNotNull { it.summary.formScore }.takeIf { it.isNotEmpty() }?.average()
+        ExerciseRollup(
+            exercise = code,
+            sets = list.size,
+            validReps = list.sumOf { it.summary.validReps },
+            avgScore = a,
+            scoreDelta = if (a != null && b != null) a - b else null,
+            lastDay = list.maxOf { localDate(it.startedAt) },
+        )
+    }.sortedWith(compareByDescending<ExerciseRollup> { it.validReps }.thenByDescending { it.sets })
+}
