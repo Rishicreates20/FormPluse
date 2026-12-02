@@ -1,6 +1,9 @@
 package com.formpulse.app.ui.screens
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.formpulse.app.data.AppGraph
 import com.formpulse.app.ui.Banner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formpulse.app.ui.Segmented
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -216,7 +221,9 @@ fun PermissionScreen(onBack: () -> Unit, onDone: () -> Unit, onVideo: () -> Unit
 fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
     val c = Fp.c
     val scope = rememberCoroutineScope()
-    var create by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(SignInMode.SIGN_IN) }
+    val create = mode == SignInMode.CREATE
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -224,15 +231,45 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
+    var finished by remember { mutableStateOf(false) }
+    fun finish() { if (!finished) { finished = true; onDone() } }
+    // Google sign-in and email links finish in MainActivity; leave once the session lands.
+    val session by AppGraph.account.session.collectAsStateWithLifecycle()
+    val linkError by AppGraph.account.authError.collectAsStateWithLifecycle()
+    LaunchedEffect(session) { if (session != null && !busy) finish() }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = c.surface, unfocusedContainerColor = c.surface,
         focusedBorderColor = c.active, unfocusedBorderColor = c.line,
         focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.text,
     )
     val fieldShape = RoundedCornerShape(8.dp)
+    fun google() {
+        error = null; info = null
+        AppGraph.account.clearAuthError()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppGraph.account.googleSignInUrl())))
+        } catch (e: ActivityNotFoundException) {
+            error = "No browser found to open Google sign-in."
+        }
+    }
     fun submit() {
         error = null; info = null
+        AppGraph.account.clearAuthError()
         if (!email.contains("@")) { error = "Enter your email address."; return }
+        if (mode == SignInMode.LINK) {
+            busy = true
+            scope.launch {
+                try {
+                    AppGraph.account.sendMagicLink(email)
+                    info = "We sent a sign-in link to $email. Open it on this phone and you'll come straight back here."
+                } catch (e: Exception) {
+                    error = e.message ?: "Something went wrong. Try again."
+                } finally {
+                    busy = false
+                }
+            }
+            return
+        }
         if (password.length < 6) { error = "Passwords need at least 6 characters."; return }
         busy = true
         scope.launch {
@@ -243,14 +280,14 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
                     val ready = acct.signUp(email, password, name)
                     if (!ready) {
                         info = "Check your inbox to confirm your email, then sign in here."
-                        create = false
+                        mode = SignInMode.SIGN_IN
                         return@launch
                     }
                 } else {
                     acct.signIn(email, password)
                 }
                 runCatching { acct.syncNow() }
-                onDone()
+                finish()
             } catch (e: Exception) {
                 error = e.message ?: "Something went wrong. Try again."
             } finally {
@@ -269,7 +306,13 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
             style = FpType.body, color = c.text2,
         )
         Spacer(Modifier.height(20.dp))
-        Segmented(listOf(false to "Sign in", true to "Create account"), create) { create = it; error = null; info = null }
+        OutlineButton("Continue with Google", Modifier.fillMaxWidth(), onClick = { google() })
+        Spacer(Modifier.height(16.dp))
+        Text("OR USE EMAIL", style = FpType.section, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        Segmented(
+            listOf(SignInMode.SIGN_IN to "Sign in", SignInMode.CREATE to "Create", SignInMode.LINK to "Email link"), mode,
+        ) { mode = it; error = null; info = null }
         Spacer(Modifier.height(20.dp))
         if (create) {
             FieldLabel("Name (optional)")
@@ -282,18 +325,20 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
             placeholder = { Text("you@example.com", color = c.muted) }, shape = fieldShape, colors = fieldColors,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         )
-        Spacer(Modifier.height(14.dp))
-        FieldLabel("Password")
-        OutlinedTextField(
-            password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors,
-            visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = {
-                Text((if (show) "Hide" else "Show").uppercase(), style = FpType.cta, color = c.text2,
-                    modifier = Modifier.clickable { show = !show }.padding(horizontal = 14.dp))
-            },
-        )
-        if (!create) {
+        if (mode != SignInMode.LINK) {
+            Spacer(Modifier.height(14.dp))
+            FieldLabel("Password")
+            OutlinedTextField(
+                password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors,
+                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    Text((if (show) "Hide" else "Show").uppercase(), style = FpType.cta, color = c.text2,
+                        modifier = Modifier.clickable { show = !show }.padding(horizontal = 14.dp))
+                },
+            )
+        }
+        if (mode == SignInMode.SIGN_IN) {
             Text("Forgot password?", color = c.text2, style = FpType.data, textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth().clickable {
                     error = null; info = null
@@ -308,8 +353,16 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
         } else {
             Spacer(Modifier.height(16.dp))
         }
-        PrimaryButton(if (busy) "Please wait…" else if (create) "Create account" else "Sign in", enabled = !busy) { submit() }
-        error?.let { Spacer(Modifier.height(12.dp)); Banner(it, fault = true) }
+        PrimaryButton(
+            when {
+                busy -> "Please wait…"
+                mode == SignInMode.CREATE -> "Create account"
+                mode == SignInMode.LINK -> "Send link"
+                else -> "Sign in"
+            },
+            enabled = !busy,
+        ) { submit() }
+        (error ?: linkError)?.let { Spacer(Modifier.height(12.dp)); Banner(it, fault = true) }
         info?.let { Spacer(Modifier.height(12.dp)); Banner(it, fault = false) }
         Spacer(Modifier.height(24.dp))
         Text("Train without an account · sets stay on this phone", color = c.text2, style = FpType.data,
@@ -323,3 +376,5 @@ fun SignInScreen(onDone: () -> Unit, onSkip: () -> Unit) {
 private fun FieldLabel(text: String) {
     Text(text.uppercase(), style = FpType.section, color = Fp.c.text2, modifier = Modifier.padding(bottom = 6.dp))
 }
+
+private enum class SignInMode { SIGN_IN, CREATE, LINK }

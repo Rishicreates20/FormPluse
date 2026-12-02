@@ -1,6 +1,7 @@
 package com.formpulse.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppGraph.init(this)
+        if (savedInstanceState == null) handleLink(intent)
         enableEdgeToEdge()
         setContent {
             val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
@@ -33,6 +35,20 @@ class MainActivity : ComponentActivity() {
                     AppNav(startOnboarding = !settings.onboarded)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    /** Google sign-in and email links return here as formpulse://auth-callback. */
+    private fun handleLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (AppGraph.account.isAuthCallback(uri)) {
+            AppGraph.account.handleAuthCallback(uri)
+            setIntent(Intent(intent).setData(null))
         }
     }
 }
