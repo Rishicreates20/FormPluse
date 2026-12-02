@@ -1,5 +1,5 @@
-import FormPulseApp from "@/components/FormPulseApp";
+import App from "@/components/App";
 
 export default function Page() {
-  return <FormPulseApp />;
+  return <App />;
 }

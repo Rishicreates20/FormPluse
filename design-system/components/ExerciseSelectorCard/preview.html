@@ -1,0 +1,22 @@
+<!-- @dsCard group="Primitives" height=290 width=520 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ExerciseSelectorCard · preview</title></head>
+<body>
+<div class="fp-col" id="root"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+var EX = [
+    { name: 'Squat', jointLabel: 'Knee \u00b7 hip\u2013knee\u2013ankle', targetBadge: '\u2264 95\u00b0', recommendedView: 'SIDE' },
+    { name: 'Push-up', jointLabel: 'Elbow \u00b7 shoulder\u2013elbow\u2013wrist', targetBadge: '\u2264 90\u00b0', recommendedView: 'SIDE' },
+    { name: 'Bicep curl', jointLabel: 'Elbow \u00b7 shoulder\u2013elbow\u2013wrist', targetBadge: '< 45\u00b0', recommendedView: 'SIDE' },
+    { name: 'Shoulder press', jointLabel: 'Elbow \u00b7 rises from rack < 95\u00b0', targetBadge: '> 165\u00b0', recommendedView: 'SIDE' }
+  ];
+  function Demo() {
+    var s = React.useState(0);
+    return h(React.Fragment, null, EX.map(function (e, i) { return h(F.ExerciseSelectorCard, Object.assign({ key: e.name, selected: s[0] === i, onSelect: function () { s[1](i); } }, e)); }));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

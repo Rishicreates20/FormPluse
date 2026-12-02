@@ -1,0 +1,13 @@
+<!-- @dsCard group="Primitives" height=160 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ActionButton · preview</title></head>
+<body>
+<div class="fp-col"><div class="fp-row" id="a" style="padding:0"></div><div id="b" style="max-width:360px"></div></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('a')).render(h(React.Fragment, null, h(F.ActionButton, null, 'Start Set'), h(F.ActionButton, { variant: 'secondary' }, 'Save Set'), h(F.ActionButton, { variant: 'ghost', size: 'sm', icon: 'Upload' }, 'Upload Video'), h(F.ActionButton, { variant: 'ghost', iconOnly: true, icon: 'X', label: 'Close session' }), h(F.ActionButton, { variant: 'ghost', size: 'compact', icon: 'Volume2', 'aria-pressed': 'true' }, 'TTS'), h(F.ActionButton, { disabled: true }, 'Next Set \u2192')));
+  ReactDOM.createRoot(document.getElementById('b')).render(h(F.ActionButton, { fullWidth: true }, '\u25a0 End Set'));
+</script>
+</body>
+</html>

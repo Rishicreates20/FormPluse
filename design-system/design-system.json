@@ -1,0 +1,152 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Footage": {
+      "files": {
+        "lunge-walking-poster.jpg": {
+          "blob": "b223fbd08589accf03a0b93187b5178d",
+          "name": "lunge-walking-poster.jpg",
+          "size": 60333,
+          "type": "image/jpeg"
+        },
+        "lunge-walking.mp4": {
+          "blob": "adb47c4600a38369d66baa9c5067257a",
+          "name": "lunge-walking.mp4",
+          "size": 1247451,
+          "type": "video/mp4"
+        },
+        "rom-forward-fold-poster.jpg": {
+          "blob": "7df693822841efa3a1c94f269d275827",
+          "name": "rom-forward-fold-poster.jpg",
+          "size": 58679,
+          "type": "image/jpeg"
+        },
+        "rom-forward-fold.mp4": {
+          "blob": "fe68018ce3b0fd066eae5bdcbbc60995",
+          "name": "rom-forward-fold.mp4",
+          "size": 246498,
+          "type": "video/mp4"
+        },
+        "rom-shoulder-mobility-poster.jpg": {
+          "blob": "bf6f7e8a4a25842940aaa27683a94b62",
+          "name": "rom-shoulder-mobility-poster.jpg",
+          "size": 43157,
+          "type": "image/jpeg"
+        },
+        "rom-shoulder-mobility.mp4": {
+          "blob": "201cef9c50eca03aeb78d2f0e0fd34bb",
+          "name": "rom-shoulder-mobility.mp4",
+          "size": 642924,
+          "type": "video/mp4"
+        },
+        "shoulder-press-seated-poster.jpg": {
+          "blob": "1638fcd5413fb073e49a68b224484c16",
+          "name": "shoulder-press-seated-poster.jpg",
+          "size": 54342,
+          "type": "image/jpeg"
+        },
+        "shoulder-press-seated.mp4": {
+          "blob": "f48f1468a37494589aeac5bb408d3dcb",
+          "name": "shoulder-press-seated.mp4",
+          "size": 948810,
+          "type": "video/mp4"
+        }
+      },
+      "name": "Footage",
+      "order": [
+        "lunge-walking.mp4",
+        "shoulder-press-seated.mp4",
+        "rom-shoulder-mobility.mp4",
+        "rom-forward-fold.mp4",
+        "lunge-walking-poster.jpg",
+        "shoulder-press-seated-poster.jpg",
+        "rom-shoulder-mobility-poster.jpg",
+        "rom-forward-fold-poster.jpg"
+      ],
+      "tile": "l"
+    },
+    "Legacy": {
+      "files": {
+        "opencv-overlay-frame.jpg": {
+          "blob": "bbe2cb05fa7d30e0f1537e1d20ee1225",
+          "name": "opencv-overlay-frame.jpg",
+          "size": 109895,
+          "type": "image/jpeg"
+        }
+      },
+      "name": "Legacy",
+      "order": [
+        "opencv-overlay-frame.jpg"
+      ],
+      "tile": "l"
+    },
+    "Logos": {
+      "files": {
+        "logo-mark.svg": {
+          "blob": "13cefb573eec490a9b73eb4251e6c4d2",
+          "name": "logo-mark.svg",
+          "size": 365,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Logos",
+      "order": [
+        "logo-mark.svg"
+      ]
+    }
+  },
+  "blobs": {
+    "fonts/AeromoveDemoRegular.ttf": {
+      "blob": "fd29730ed0b533cb8f2286acbc516d13",
+      "name": "fonts/AeromoveDemoRegular.ttf",
+      "sha256": "4922bf6c700cfa257a2116d3df6ae67297289ad3d66bb53644e9fec53d33c901",
+      "size": 579516,
+      "type": "font/ttf"
+    },
+    "fonts/Gopron~20Italic.otf": {
+      "blob": "70bb7711fa1377de77921f98b60f41d0",
+      "name": "fonts/Gopron Italic.otf",
+      "sha256": "4aac2fd50ae95258646cccceb74493f390f6065e0203cb15475b8ea44feea7ea",
+      "size": 26688,
+      "type": "font/otf"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-01T17:12:04Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": [
+      "project/engine.md",
+      "project/legacy.md"
+    ]
+  },
+  "groups": [
+    "Logos",
+    "Footage",
+    "Legacy"
+  ],
+  "lastChange": {
+    "by": "Claude",
+    "at": "2026-12-02T03:55:53Z",
+    "via": "Claude Code",
+    "note": "Numbers back to JetBrains Mono (tabular); labels and body stay Aeromove."
+  },
+  "layout": "files",
+  "libraries": [
+    {
+      "global": "React",
+      "name": "react",
+      "version": "18.3.1"
+    },
+    {
+      "global": "ReactDOM",
+      "name": "react-dom",
+      "version": "18.3.1"
+    }
+  ],
+  "namespace": "FormPulse",
+  "sections": {},
+  "title": "FormPulse"
+}

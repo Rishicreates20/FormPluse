@@ -1,0 +1,20 @@
+<!-- @dsCard group="Camera" height=390 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FramingGuide · preview</title>
+<style>
+body { background: var(--bg-canvas); }
+.g-row { display: flex; gap: var(--space-3); padding: var(--space-4); }
+.g { width: 200px; height: 356px; border-radius: var(--radius-lg); border: 1px solid var(--border-hairline); overflow: hidden; background: var(--bg-canvas); }
+.g .fp-guide-msg { white-space: normal; width: max-content; max-width: 180px; }
+</style></head>
+<body>
+<div class="g-row"><div class="g" id="a"></div><div class="g" id="b"></div><div class="g" id="c"></div></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('a')).render(h(F.FramingGuide, { view: 'side' }));
+  ReactDOM.createRoot(document.getElementById('b')).render(h(F.FramingGuide, { view: 'side', locked: true }));
+  ReactDOM.createRoot(document.getElementById('c')).render(h(F.FramingGuide, { view: 'front', title: 'Step back 1 m', detail: 'Wrists clipped' }));
+</script>
+</body>
+</html>

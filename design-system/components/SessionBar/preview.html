@@ -1,0 +1,16 @@
+<!-- @dsCard group="Camera" height=64 width=390 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SessionBar · preview</title>
+<style>
+body { background: var(--bg-canvas); }
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+function Demo() { var s = React.useState(false); return h(F.SessionBar, { exercise: 'SQUAT', setNumber: 3, elapsedSec: 72, fps: 60, muted: s[0], onToggleMute: function () { s[1](!s[0]); } }); }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

@@ -1,12 +1,53 @@
 @import "tailwindcss";
+@import "../styles/fp-tokens.css";
+@import "../styles/fp-components.css";
+@import "../styles/fp-app.css";
 
-:root {
-  color-scheme: dark;
+/* Tailwind utilities map onto the FormPulse tokens. */
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-sunken: var(--bg-sunken);
+  --color-hairline: var(--border-hairline);
+  --color-fg: var(--text-primary);
+  --color-fg-2: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-valid: var(--state-valid);
+  --color-valid-ink: var(--state-valid-ink);
+  --color-warn: var(--state-warn);
+  --color-warn-ink: var(--state-warn-ink);
+  --color-fault: var(--state-fault);
+  --color-fault-ink: var(--state-fault-ink);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
-body {
-  background: #09090b;
-  color: #f4f4f5;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
+/* "system" follows the OS between Obsidian and Alabaster. */
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --bg-canvas: #f4f4f2;
+    --bg-surface: #ffffff;
+    --bg-surface-glass: #ffffffe0;
+    --bg-surface-selected: #f8fafc;
+    --bg-bar: #f4f4f2bf;
+    --bg-sunken: #f1f5f9;
+    --border-hairline: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --border-hover: #94a3b8;
+    --border-active: #0f172a;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+    --cta-primary-bg: #0f172a;
+    --cta-primary-text: #ffffff;
+    --cta-primary-hover: #1e293b;
+    --state-valid-ink: #047857;
+    --state-warn-ink: #b45309;
+    --state-fault-ink: #b91c1c;
+    --focus-ring: 0 0 0 2px #f4f4f2, 0 0 0 4px #0f172a;
+  }
 }
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
+html, body { background: var(--bg-canvas); color: var(--text-primary); }

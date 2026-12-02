@@ -2,19 +2,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
-import { Body, Button, Card, ErrorNote, Label, Loading, Player, Stat, SummaryView, Title, styles } from './components';
-import { EXERCISES, fmt, useApp } from './theme';
+import {
+  Body, Button, Card, ErrorNote, ExerciseCard, Icon, Label, Loading, Player, ProgressBar,
+  SectionHeader, Stat, StatusPill, SummaryView, Title, Wordmark, styles,
+} from './components';
+import { AppContext, EXERCISES, fmt, palettes, radius, type, useApp } from './theme';
 
 function Screen({ children, onRefresh, refreshing = false }) {
   const { c } = useApp();
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accentText} /> : undefined}>
+      style={{ flex: 1, backgroundColor: c.bgCanvas }}
+      contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}
+      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textPrimary} /> : undefined}>
       {children}
     </ScrollView>
   );
+}
+
+// Review screens stay obsidian in every theme.
+function Dark({ children }) {
+  const ctx = useApp();
+  return <AppContext.Provider value={{ ...ctx, c: palettes.dark }}>{children}</AppContext.Provider>;
 }
 
 function useLoad(fn, deps) {
@@ -38,38 +47,39 @@ export function HomeScreen({ go }) {
 
   return (
     <Screen onRefresh={reload} refreshing={loading && !!s}>
-      <Title>FormPulse</Title>
-      <ErrorNote message={error} />
-      <Card>
-        <Title style={styles.h2}>Your training</Title>
-        <View style={styles.row3}>
-          <Stat label="Sets" value={s ? String(s.sets) : '–'} />
-          <Stat label="Valid reps" value={s ? String(s.valid_reps) : '–'} />
-          <Stat label="Avg form" value={s ? fmt(s.avg_form_score) : '–'} tone="good" />
-        </View>
-      </Card>
-
-      <Title style={{ fontSize: 22 }}>Pick an exercise</Title>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} accessibilityRole="radiogroup">
-        {EXERCISES.map((e) => {
-          const on = e.key === exercise;
-          return (
-            <Pressable
-              key={e.key}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              onPress={() => setExercise(e.key)}
-              style={{ width: '48%', minHeight: 84, padding: 14, borderRadius: 16, borderWidth: on ? 2 : 1, borderColor: on ? c.accentText : c.line, backgroundColor: on ? c.sel : c.surface, justifyContent: 'flex-end', gap: 2 }}>
-              <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{e.label}</Text>
-              <Text style={{ color: c.muted, fontSize: 12 }}>{e.joint}</Text>
-            </Pressable>
-          );
-        })}
+      <View style={styles.between}>
+        <Wordmark />
+        <StatusPill label="ON-DEVICE" value="60 FPS" />
       </View>
 
-      <Button title="Analyze a video" onPress={() => go('analyze', { exercise })} />
+      <View style={{ gap: 10, paddingTop: 8 }}>
+        <Text style={[type.display, { color: c.textPrimary }]}>Real-time joint tracking.</Text>
+        <Text style={[type.display, { color: c.textSecondary }]}>Zero cloud video.</Text>
+        <Text style={[type.body, { color: c.textSecondary }]}>Count valid reps, catch form breakdown, and audit ROM set by set.</Text>
+      </View>
+
+      <ErrorNote message={error} />
+      <View style={styles.row3}>
+        <Stat label="Sets" value={s ? String(s.sets) : '–'} />
+        <Stat label="Valid reps" value={s ? String(s.valid_reps) : '–'} />
+        <Stat label="Avg form" value={s ? fmt(s.avg_form_score) : '–'} tone="good" />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <View style={styles.between}>
+          <SectionHeader>Pick a movement</SectionHeader>
+          <SectionHeader>Target · View</SectionHeader>
+        </View>
+        <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+          {EXERCISES.map((e) => (
+            <ExerciseCard key={e.key} exercise={e} selected={e.key === exercise} onPress={() => setExercise(e.key)} />
+          ))}
+        </View>
+      </View>
+
+      <Button title="Analyze a video" icon="Upload" onPress={() => go('analyze', { exercise })} />
       <Label style={{ textAlign: 'center' }}>
-        Live camera coaching runs on a computer for now: python main.py -e {exercise} --voice
+        Live camera coaching runs on a computer: python main.py -e {exercise} --voice
       </Label>
     </Screen>
   );
@@ -89,7 +99,7 @@ export function AnalyzeScreen({ go, params }) {
     setError(null);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setError('FormPulse needs access to your videos to analyze one.');
+      setError('Allow access to your videos to analyze one.');
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 1 });
@@ -119,51 +129,45 @@ export function AnalyzeScreen({ go, params }) {
 
   const busy = job && job.status !== 'failed';
   const pct = Math.round((job?.progress || 0) * 100);
-  const live = job?.live ? (job.live.reps != null ? `${job.live.reps} reps so far · ${job.live.partials} partial` : `${job.live.frames} frames tracked`) : null;
+  const live = job?.live ? (job.live.reps != null ? `${job.live.reps} reps · ${job.live.partials} partial` : `${job.live.frames} frames tracked`) : null;
 
   return (
     <Screen>
-      <Title>Analyze a video</Title>
+      <View style={{ gap: 4 }}>
+        <SectionHeader>Video check</SectionHeader>
+        <Title>Audit a set you already filmed</Title>
+      </View>
       <ErrorNote message={error} />
       <Pressable
         accessibilityRole="button"
         onPress={pick}
         disabled={!!busy}
-        style={{ minHeight: 180, borderRadius: 22, borderWidth: 2, borderStyle: 'dashed', borderColor: c.line, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 6 }}>
-        <Text style={{ color: c.text, fontSize: 20, fontWeight: '600', textAlign: 'center' }}>
-          {asset ? asset.fileName || 'Video selected' : 'Choose a workout video'}
+        style={{ minHeight: 160, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: asset ? c.textPrimary : c.borderStrong, backgroundColor: c.bgSurface, alignItems: 'center', justifyContent: 'center', padding: 20, gap: 10 }}>
+        <Icon name="Upload" />
+        <Text style={[type.label, { color: c.textPrimary, textAlign: 'center' }]}>
+          {asset ? asset.fileName || 'Video selected' : 'Choose MP4 or WebM · Max 10 min · Single athlete'}
         </Text>
-        <Text style={{ color: c.muted, fontSize: 14 }}>
-          {asset ? `${fmt((asset.duration || 0) / 1000, 1, ' s')} · tap to change` : 'From your camera roll'}
+        <Text style={[type.micro, { color: asset ? c.validInk : c.textSecondary }]}>
+          {asset ? `${fmt((asset.duration || 0) / 1000, 1, 's')} · tap to change` : 'From your camera roll'}
         </Text>
       </Pressable>
 
-      <Card>
-        <Title style={styles.h2}>Exercise</Title>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {EXERCISES.map((e) => {
-            const on = e.key === exercise;
-            return (
-              <Pressable key={e.key} onPress={() => setExercise(e.key)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: on ? c.accent : c.surface2 }}>
-                <Text style={{ color: on ? c.onAccent : c.text, fontWeight: on ? '600' : '400' }}>{e.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+      <View style={{ gap: 8 }}>
+        <SectionHeader>Exercise</SectionHeader>
+        {EXERCISES.map((e) => (
+          <ExerciseCard key={e.key} compact exercise={e} selected={e.key === exercise} onPress={() => setExercise(e.key)} />
+        ))}
         <Label>Film side-on with your whole body in frame. Use a front view for knee cave.</Label>
-      </Card>
+      </View>
 
       {busy ? (
         <Card>
           <View style={styles.between}>
-            <Title style={styles.h2}>{job.status === 'uploading' ? 'Uploading…' : job.status === 'queued' ? 'Queued…' : 'Analyzing…'}</Title>
-            <Text style={{ color: c.accentText, fontWeight: '700' }}>{pct}%</Text>
+            <SectionHeader>{job.status === 'uploading' ? 'Uploading' : job.status === 'queued' ? 'Queued' : 'Analyzing'}</SectionHeader>
+            <Text style={[type.liveAngle, { color: c.textPrimary }]}>{pct}%</Text>
           </View>
-          <View style={[styles.track, { backgroundColor: c.track, height: 10 }]}>
-            <View style={[styles.fill, { backgroundColor: c.good, left: 0, width: `${pct}%` }]} />
-          </View>
-          {live && <Label>{live}</Label>}
+          <ProgressBar pct={pct} done={pct >= 100} />
+          {live && <Text style={[type.micro, { color: c.textSecondary }]}>{live}</Text>}
         </Card>
       ) : (
         <Button title={asset ? 'Analyze video' : 'Choose a video first'} disabled={!asset} onPress={start} />
@@ -172,9 +176,13 @@ export function AnalyzeScreen({ go, params }) {
   );
 }
 
-// ---- Result ------------------------------------------------------------------------
-export function ResultScreen({ go, params }) {
-  const { api } = useApp();
+// ---- Result (Set Review, always dark) -------------------------------------------------
+export function ResultScreen(props) {
+  return <Dark><ResultInner {...props} /></Dark>;
+}
+
+function ResultInner({ go, params }) {
+  const { c, api } = useApp();
   const [{ data: a, error, loading }] = useLoad(() => api.analysis(params.id), [api, params.id]);
   if (loading && !a) return <Screen><Loading /></Screen>;
 
@@ -190,15 +198,15 @@ export function ResultScreen({ go, params }) {
       <ErrorNote message={error} />
       {a && (
         <>
-          <View style={{ gap: 2 }}>
-            <Title style={{ fontSize: 24 }}>{a.exercise_label} set</Title>
-            <Label>{a.filename}</Label>
+          <View style={{ gap: 4 }}>
+            <Text accessibilityRole="header" style={[type.title, { color: c.textPrimary, textTransform: 'uppercase' }]}>{a.exercise_label}</Text>
+            <Text style={[type.micro, { color: c.textSecondary }]}>{a.filename}</Text>
           </View>
           <Player uri={api.url(a.video_url)} />
           <SummaryView summary={a.summary} />
-          <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
             <Button kind="danger" title="Delete" onPress={remove} style={{ flex: 1 }} />
-            <Button title="Next set" onPress={() => go('analyze', { exercise: a.exercise })} style={{ flex: 1 }} />
+            <Button title="Next set →" onPress={() => go('analyze', { exercise: a.exercise })} style={{ flex: 1 }} />
           </View>
         </>
       )}
@@ -216,22 +224,23 @@ export function HistoryScreen({ go }) {
       <ErrorNote message={error} />
       {loading && !data && <Loading />}
       {data && data.length === 0 && (
-        <Card><Body style={{ color: c.muted }}>No sets yet. Analyze a video from the Train tab.</Body></Card>
+        <Card><Body style={{ color: c.textSecondary }}>No sets yet. Analyze a video from the Train tab.</Body></Card>
       )}
       {(data || []).map((a) => {
         const s = a.summary || {};
         const score = s.form_score;
         return (
           <Pressable key={a.id} accessibilityRole="button" onPress={() => a.status === 'done' && go('result', { id: a.id })}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 64, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
-            <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sel }}>
-              <Text style={{ color: score >= 80 ? c.accentText : c.partialText, fontWeight: '700' }}>{score != null ? fmt(score) : '–'}</Text>
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 64, borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderHairline, backgroundColor: c.bgSurface }}>
+            <View style={{ width: 52, alignItems: 'flex-start' }}>
+              <Text style={[type.metric, { color: score == null ? c.textMuted : score >= 80 ? c.validInk : c.warnInk }]}>{score != null ? fmt(score) : '–'}</Text>
+              <Text style={[type.microPill, { color: c.textSecondary }]}>Form</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '600' }}>{a.exercise_label}</Body>
-              <Label>
-                {a.status !== 'done' ? a.status : s.valid_reps != null ? `${s.valid_reps} valid · ${s.partial_reps} partial` : `${s.frames_tracked} frames tracked`}
-              </Label>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[type.selectorName, { color: c.textPrimary }]}>{a.exercise_label}</Text>
+              <Text style={[type.micro, { color: c.textSecondary }]}>
+                {a.status !== 'done' ? a.status.toUpperCase() : s.valid_reps != null ? `${s.valid_reps} valid · ${s.partial_reps} partial` : `${s.frames_tracked} frames tracked`}
+              </Text>
             </View>
           </Pressable>
         );
@@ -240,31 +249,44 @@ export function HistoryScreen({ go }) {
   );
 }
 
-// ---- Real results (repo samples) -------------------------------------------------------
+// ---- Real results (repo samples, always dark) ----------------------------------------
 export function SamplesScreen() {
+  return <Dark><SamplesInner /></Dark>;
+}
+
+function SamplesInner() {
   const { c, api } = useApp();
   const [i, setI] = useState(0);
   const [{ data, error, loading }] = useLoad(() => api.samples(), [api]);
   const s = data?.[i];
   return (
     <Screen>
-      <Title>Real results</Title>
+      <View style={{ gap: 4 }}>
+        <SectionHeader>Field footage</SectionHeader>
+        <Title>Real results</Title>
+      </View>
       <ErrorNote message={error} />
       {loading && !data && <Loading />}
       {data && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="tablist">
-          {data.map((x, j) => (
-            <Pressable key={x.key} accessibilityRole="tab" accessibilityState={{ selected: j === i }} onPress={() => setI(j)}
-              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: j === i ? c.accent : c.surface2 }}>
-              <Text style={{ color: j === i ? c.onAccent : c.text, fontWeight: '600' }}>{x.label}</Text>
-            </Pressable>
-          ))}
+          {data.map((x, j) => {
+            const on = j === i;
+            return (
+              <Pressable key={x.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setI(j)}
+                style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: radius.lg, borderWidth: 1, justifyContent: 'center', borderColor: on ? c.borderActive : c.borderHairline, backgroundColor: on ? c.bgSurfaceSelected : c.bgSurface }}>
+                <Text style={[type.label, { color: on ? c.textPrimary : c.textSecondary, textTransform: 'uppercase' }]}>{x.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
       {s && (
         <>
           <Player key={s.key} uri={api.url(s.video_url)} autoplay />
-          <View><Body style={{ fontWeight: '600' }}>{s.title}</Body><Label>{s.meta}</Label></View>
+          <View style={{ gap: 2 }}>
+            <Text style={[type.label, { color: c.textPrimary, textTransform: 'uppercase' }]}>{s.title}</Text>
+            <Text style={[type.micro, { color: c.textSecondary }]}>{s.meta}</Text>
+          </View>
           <SummaryView summary={s.summary} />
         </>
       )}
@@ -284,7 +306,7 @@ export function SettingsScreen() {
   }
   useEffect(() => {
     let live = true;
-    api.health().then((h) => live && setStatus(`Connected · model ${h.model}`)).catch((e) => live && setStatus(e.message));
+    api.health().then((h) => live && setStatus({ ok: true, text: `Connected · model ${h.model}` })).catch((e) => live && setStatus({ ok: false, text: e.message }));
     return () => { live = false; };
   }, [api]);
 
@@ -292,22 +314,22 @@ export function SettingsScreen() {
     <Screen>
       <Title>Settings</Title>
       <Card>
-        <Title style={styles.h2}>Appearance</Title>
-        <View style={{ flexDirection: 'row', gap: 10 }} accessibilityRole="radiogroup">
-          {[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, label]) => {
+        <SectionHeader>Appearance</SectionHeader>
+        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+          {[['dark', 'Obsidian'], ['light', 'Alabaster'], ['system', 'System']].map(([k, label]) => {
             const on = theme === k;
             return (
               <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setTheme(k)}
-                style={{ flex: 1, minHeight: 64, borderRadius: 16, borderWidth: on ? 2 : 1, borderColor: on ? c.accentText : c.line, backgroundColor: on ? c.sel : c.surface, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: c.text, fontWeight: on ? '700' : '500' }}>{label}</Text>
+                style={{ flex: 1, minHeight: 48, borderRadius: radius.lg, borderWidth: 1, borderColor: on ? c.borderActive : c.borderHairline, backgroundColor: on ? c.bgSurfaceSelected : c.bgSurface, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={[type.cta, { color: on ? c.textPrimary : c.textSecondary }]}>{label}</Text>
               </Pressable>
             );
           })}
         </View>
-        <Label>Camera screens stay dark in every theme so cues are readable over video.</Label>
+        <Label>Camera and review screens stay obsidian in every theme so cues read over video.</Label>
       </Card>
       <Card>
-        <Title style={styles.h2}>Server</Title>
+        <SectionHeader>Server</SectionHeader>
         <Label>Address of the computer running "uvicorn server.app:app --host 0.0.0.0"</Label>
         <TextInput
           value={draft}
@@ -317,11 +339,14 @@ export function SettingsScreen() {
           keyboardType="url"
           accessibilityLabel="Server address"
           placeholder="http://192.168.1.20:8000"
-          placeholderTextColor={c.muted}
-          style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, color: c.text, backgroundColor: c.bg }}
+          placeholderTextColor={c.textMuted}
+          style={[type.liveAngle, { minHeight: 48, borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: 12, color: c.textPrimary, backgroundColor: c.bgCanvas }]}
         />
         <Button kind="secondary" title="Save and test" onPress={test} />
-        {status && <Label>{status}</Label>}
+        {status && (typeof status === 'string'
+          ? <Label>{status}</Label>
+          : <StatusPill label={status.ok ? 'Connected' : 'Offline'} dot={status.ok ? 'valid' : 'fault'} value={status.ok ? status.text.replace('Connected · ', '') : undefined} />)}
+        {status && typeof status !== 'string' && !status.ok && <Label style={{ color: c.faultInk }}>{status.text}</Label>}
       </Card>
     </Screen>
   );

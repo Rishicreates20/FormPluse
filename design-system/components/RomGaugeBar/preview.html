@@ -1,0 +1,13 @@
+<!-- @dsCard group="Primitives" height=200 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>RomGaugeBar · preview</title></head>
+<body class="fp-stage">
+<div class="fp-col" id="root" style="max-width:380px"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+function dock(p) { return h('div', { className: 'fp-glass fp-dock' }, h(F.RomGaugeBar, p)); }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, dock({ label: 'KNEE', currentAngle: 112, startAngle: 170, targetAngle: 95 }), dock({ label: 'KNEE', currentAngle: 92, startAngle: 170, targetAngle: 95 }), dock({ label: 'ELBOW', currentAngle: 168, startAngle: 95, targetAngle: 165 })));
+</script>
+</body>
+</html>

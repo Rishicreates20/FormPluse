@@ -1,0 +1,208 @@
+<!-- @dsCard group="Screens" height=3100 width=1280 page subtitle="Home: hero with exercise picker, footage rail, pipeline, thresholds, live screens, upload" -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Homepage · preview</title>
+<style>
+/* Layout: one 1232px column; hero (copy + exercise picker), a spec readout strip, the full-width footage rail, then hairline-ruled sections. */
+html, body { background: var(--bg-canvas); }
+body { margin: 0; }
+.home { font-family: var(--font-sans); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1232px; margin: 0 auto; padding-left: var(--space-6); padding-right: var(--space-6); box-sizing: border-box; }
+.eyebrow-row { display: flex; align-items: center; gap: var(--space-2_5); color: var(--text-secondary); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--space-12); align-items: center; padding-block: var(--space-20) var(--space-12); }
+.hero h1 { margin: var(--space-5) 0 0; text-wrap: balance; }
+.hero h1 span { display: block; color: var(--text-secondary); }
+.hero-sub { margin: var(--space-5) 0 0; max-width: 52ch; color: var(--text-secondary); }
+.hero-ctas { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-8); }
+.picker-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--text-secondary); margin-bottom: var(--space-3); }
+.picker { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.spec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--border-hairline); border-bottom: 1px solid var(--border-hairline); margin-bottom: var(--space-12); }
+.spec div { padding: var(--space-4) var(--space-4) var(--space-4) 0; border-right: 1px solid var(--border-hairline); margin-right: var(--space-4); }
+.spec div:last-child { border-right: 0; margin-right: 0; }
+.spec b { display: block; font-weight: 700; }
+.spec span { display: block; margin-top: var(--space-1); color: var(--text-secondary); }
+
+.rail-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding-bottom: var(--space-3); color: var(--text-secondary); }
+.rail { display: flex; gap: var(--space-4); align-items: flex-start; }
+
+.section { padding-top: var(--space-20); }
+.section-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); align-items: end; padding-bottom: var(--space-8); border-bottom: 1px solid var(--border-hairline); }
+.section-head h2 { margin: var(--space-3) 0 0; text-wrap: balance; }
+.section-head p { margin: 0; color: var(--text-secondary); max-width: 52ch; }
+
+.pipe { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; padding: 0; }
+.pipe li { list-style: none; padding: var(--space-5) var(--space-4) var(--space-5) 0; border-right: 1px solid var(--border-hairline); margin-right: var(--space-4); }
+.pipe li:last-child { border-right: 0; margin-right: 0; }
+.pipe .n { color: var(--text-muted); }
+.pipe .t { margin-top: var(--space-3); text-transform: uppercase; }
+.pipe .d { margin-top: var(--space-2); color: var(--text-secondary); }
+
+.thr { width: 100%; border-collapse: collapse; }
+.thr th { text-align: left; font-weight: 600; color: var(--text-secondary); padding: var(--space-3) var(--space-4) var(--space-3) 0; border-bottom: 1px solid var(--border-hairline); }
+.thr td { padding: var(--space-4) var(--space-4) var(--space-4) 0; border-bottom: 1px solid var(--border-hairline); vertical-align: top; }
+.thr td.ex { text-transform: uppercase; font-weight: 600; }
+.thr .v { color: var(--state-valid-ink); }
+.thr .p { color: var(--state-warn-ink); }
+.codes { display: flex; flex-wrap: wrap; gap: var(--space-1_5); }
+
+.screens { display: grid; grid-template-columns: minmax(0, 1fr) 390px 390px; gap: var(--space-8); align-items: start; padding-top: var(--space-8); }
+.legend { display: flex; flex-direction: column; gap: var(--space-4); }
+.legend-row { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
+.legend-row .sw { width: 12px; height: 12px; border-radius: var(--radius-xs); align-self: center; }
+.legend-row b { display: block; text-transform: uppercase; }
+.legend-row span { color: var(--text-secondary); }
+.phone { height: 780px; border-radius: var(--radius-lg); border: 1px solid var(--border-hairline); overflow: hidden; background: var(--bg-canvas); }
+.phone.scroll { overflow-y: auto; }
+.phone-cap { display: flex; justify-content: space-between; margin-top: var(--space-2_5); color: var(--text-secondary); text-transform: uppercase; }
+
+.upload { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); align-items: start; padding-top: var(--space-8); }
+.upload-side { display: flex; flex-direction: column; gap: var(--space-3); }
+.foot { margin-top: var(--space-20); border-top: 1px solid var(--border-hairline); }
+.foot .wrap { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding-block: var(--space-6); color: var(--text-secondary); }
+</style></head>
+<body>
+<div class="home">
+  <div id="appbar"></div>
+
+  <main>
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div>
+        <div class="eyebrow-row section-header"><span class="fp-dot fp-dot-lg fp-dot-valid" aria-hidden="true"></span>Squat · Push-up · Curl · Shoulder press</div>
+        <h1 id="hero-title" class="display">Real-time joint tracking. <span>Zero cloud video.</span></h1>
+        <p class="hero-sub lead fp-sans">Count valid reps, catch form breakdown, and audit ROM set by set.</p>
+        <div class="hero-ctas" id="ctas"></div>
+      </div>
+      <div>
+        <div class="picker-head section-header"><span>Pick a movement</span><span>Target · View</span></div>
+        <div class="picker" id="picker"></div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="spec" aria-label="Engine specification">
+        <div><b class="metric">33</b><span class="micro">pose landmarks per frame, image + 3D world</span></div>
+        <div><b class="metric">8 fr</b><span class="micro">fault debounce, about 250 ms at 30 FPS</span></div>
+        <div><b class="metric">≤ 95°</b><span class="micro">squat knee angle for a valid rep</span></div>
+        <div><b class="metric">1.2 Hz</b><span class="micro">One-Euro min cutoff, β 0.04</span></div>
+      </div>
+    </div>
+
+    <section class="wrap" aria-labelledby="rail-title">
+      <div class="rail-head section-header"><span id="rail-title">Field footage · 4 clips</span><span>Tracked with the v1.0 OpenCV overlay</span></div>
+      <div class="rail" id="rail"></div>
+    </section>
+
+    <section class="wrap section" aria-labelledby="pipe-title">
+      <div class="section-head">
+        <div><div class="section-header fp-secondary">Per camera frame</div><h2 id="pipe-title" class="headline">How a set is read</h2></div>
+        <p class="body fp-sans">Every stage runs in the browser on the camera frame. Nothing is recorded or uploaded.</p>
+      </div>
+      <ol class="pipe">
+        <li><div class="n micro">01</div><div class="t label">Pose</div><div class="d data">33 image + 33 world landmarks, MediaPipe BlazePose</div></li>
+        <li><div class="n micro">02</div><div class="t label">Smooth</div><div class="d data">One-Euro filter per coordinate: still joints settle, fast ones keep up</div></li>
+        <li><div class="n micro">03</div><div class="t label">Angles</div><div class="d data">Interior angle at the vertex joint, from 3D world points</div></li>
+        <li><div class="n micro">04</div><div class="t label">Rep FSM</div><div class="d data">READY → LOWERING → BOTTOM → DRIVING, with 15° hysteresis</div></li>
+        <li><div class="n micro">05</div><div class="t label">Faults</div><div class="d data">Flagged only after 8 consecutive frames over the limit</div></li>
+        <li><div class="n micro">06</div><div class="t label">Review</div><div class="d data">ROM, tempo, time under tension, form score per set</div></li>
+      </ol>
+    </section>
+
+    <section class="wrap section" aria-labelledby="thr-title">
+      <div class="section-head">
+        <div><div class="section-header fp-secondary">Exercise scope · MVP v1.0</div><h2 id="thr-title" class="headline">Thresholds</h2></div>
+        <p class="body fp-sans">A rep counts when the tracked angle reaches the valid zone. Turn back inside the partial zone and it is logged as partial.</p>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="thr data">
+          <thead><tr><th class="section-header">Exercise</th><th class="section-header">Tracked angle</th><th class="section-header">Valid</th><th class="section-header">Partial</th><th class="section-header">Fault codes</th></tr></thead>
+          <tbody>
+            <tr><td class="ex">Squat</td><td>Knee · hip–knee–ankle</td><td class="v">≤ 95°</td><td class="p">95–125°</td><td><div class="codes micro"><span class="fp-badge fp-badge-fill">SHALLOW_DEPTH</span><span class="fp-badge fp-badge-fill">FORWARD_LEAN</span><span class="fp-badge fp-badge-fill">KNEE_VALGUS</span></div></td></tr>
+            <tr><td class="ex">Push-up</td><td>Elbow · shoulder–elbow–wrist</td><td class="v">≤ 90°</td><td class="p">90–120°</td><td><div class="codes micro"><span class="fp-badge fp-badge-fill">SHALLOW_DEPTH</span><span class="fp-badge fp-badge-fill">HIP_SAG</span><span class="fp-badge fp-badge-fill">HIP_PIKE</span></div></td></tr>
+            <tr><td class="ex">Bicep curl</td><td>Elbow · shoulder–elbow–wrist</td><td class="v">&lt; 45°</td><td class="p">45–80°</td><td><div class="codes micro"><span class="fp-badge fp-badge-fill">INCOMPLETE_CONTRACTION</span><span class="fp-badge fp-badge-fill">ELBOW_DRIFT</span><span class="fp-badge fp-badge-fill">BODY_SWING</span></div></td></tr>
+            <tr><td class="ex">Shoulder press</td><td>Elbow · rises from rack &lt; 95°</td><td class="v">&gt; 165°</td><td class="p">140–165°</td><td><div class="codes micro"><span class="fp-badge fp-badge-fill">INCOMPLETE_LOCKOUT</span><span class="fp-badge fp-badge-fill">LUMBAR_HYPEREXTENSION</span></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap section" id="live" aria-labelledby="screens-title">
+      <div class="section-head">
+        <div><div class="section-header fp-secondary">Live · Set Review</div><h2 id="screens-title" class="headline">Color means the body moved</h2></div>
+        <p class="body fp-sans">The interface stays obsidian and alabaster. A color appears only when a joint reaches target, a rep falls short, or a fault holds.</p>
+      </div>
+      <div class="screens">
+        <div class="legend">
+          <div class="legend-row"><span class="sw" style="background: var(--text-primary)"></span><div><b class="label">Tracking</b><span class="data">Lever and ROM bar while the joint moves toward target</span></div></div>
+          <div class="legend-row"><span class="sw" style="background: var(--state-valid)"></span><div><b class="label">Target</b><span class="data">Angle reached: knee ≤ 95° on a squat</span></div></div>
+          <div class="legend-row"><span class="sw" style="background: var(--state-warn)"></span><div><b class="label">Partial</b><span class="data">Rep turned back between 96° and 125°</span></div></div>
+          <div class="legend-row"><span class="sw" style="background: var(--state-fault)"></span><div><b class="label">Fault</b><span class="data">Held for 8 frames: torso over 45°, knee cave</span></div></div>
+        </div>
+        <div>
+          <div class="phone" id="hud"></div>
+          <div class="phone-cap micro"><span>Live HUD</span><span>Squat · Set 3</span></div>
+        </div>
+        <div>
+          <div class="phone scroll" id="review" tabindex="0" aria-label="Set Review screen"></div>
+          <div class="phone-cap micro"><span>Set Review</span><span>12 reps · 01:12</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section" id="upload" aria-labelledby="upload-title">
+      <div class="upload">
+        <div>
+          <div class="section-header fp-secondary">Video check</div>
+          <h2 id="upload-title" class="headline" style="margin: var(--space-3) 0 0">Audit a set you already filmed</h2>
+          <p class="body fp-sans fp-secondary" style="margin: var(--space-5) 0 0; max-width: 52ch">Same engine, same thresholds, frame by frame. Every rep and fault lands on the timeline; click a coral dot to jump to it.</p>
+        </div>
+        <div class="upload-side"><div id="dropzone"></div><div id="scrub"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap micro">
+      <span id="footbrand"></span>
+      <span>MVP v1.0 · Squat · Push-up · Curl · Shoulder press</span>
+      <span id="footpill"></span>
+    </div>
+  </footer>
+</div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+  var CLIPS = [
+    { src: '/_blob/adb47c4600a38369d66baa9c5067257a', poster: '/_blob/b223fbd08589accf03a0b93187b5178d', width: 540, height: 960, title: 'Lunge · walking', meta: '30 FPS · 00:12' },
+    { src: '/_blob/f48f1468a37494589aeac5bb408d3dcb', poster: '/_blob/1638fcd5413fb073e49a68b224484c16', width: 540, height: 960, title: 'Shoulder press · seated', meta: '25 FPS · 00:20' },
+    { src: '/_blob/201cef9c50eca03aeb78d2f0e0fd34bb', poster: '/_blob/bf6f7e8a4a25842940aaa27683a94b62', width: 540, height: 960, title: 'ROM · shoulder mobility', meta: '25 FPS · 00:22' },
+    { src: '/_blob/fe68018ce3b0fd066eae5bdcbbc60995', poster: '/_blob/7df693822841efa3a1c94f269d275827', width: 960, height: 540, title: 'ROM · forward fold', meta: '25 FPS · 00:06 · 960×540' }
+  ];
+  var EX = [
+    { name: 'Squat', jointLabel: 'Knee · hip–knee–ankle', targetBadge: '≤ 95°', recommendedView: 'SIDE' },
+    { name: 'Push-up', jointLabel: 'Elbow · shoulder–elbow–wrist', targetBadge: '≤ 90°', recommendedView: 'SIDE' },
+    { name: 'Bicep curl', jointLabel: 'Elbow · shoulder–elbow–wrist', targetBadge: '< 45°', recommendedView: 'SIDE' },
+    { name: 'Shoulder press', jointLabel: 'Elbow · rises from rack < 95°', targetBadge: '> 165°', recommendedView: 'SIDE' }
+  ];
+  function Picker() {
+    var s = React.useState(0);
+    return h(React.Fragment, null, EX.map(function (e, i) { return h(F.ExerciseSelectorCard, Object.assign({ key: e.name, selected: s[0] === i, onSelect: function () { s[1](i); } }, e)); }));
+  }
+  function Scrub() {
+    var s = React.useState(22);
+    return h(F.VideoTimelineScrubber, { durationSec: 72, currentSec: s[0], reps: F.demo.sampleReps, faults: F.demo.sampleFaults, onSeek: s[1] });
+  }
+  function mount(id, el) { ReactDOM.createRoot(document.getElementById(id)).render(el); }
+  mount('appbar', h(F.AppBar, { active: 'Live', fps: 60 }));
+  mount('ctas', h(React.Fragment, null, h(F.ActionButton, { href: '#live' }, 'Start Set'), h(F.ActionButton, { variant: 'secondary', href: '#upload' }, 'Upload Video')));
+  mount('picker', h(Picker));
+  mount('rail', h(React.Fragment, null, CLIPS.map(function (c) { return h(F.ClipTile, Object.assign({ key: c.title, style: { flex: (c.width / c.height) + ' 1 0' } }, c)); })));
+  mount('hud', h(F.demo.LiveHudDemo, { setNumber: 3, fps: 60 }));
+  mount('review', h(F.SetSummary, { exercise: 'squat', setNumber: 3, durationSec: 72, formScore: 75, reps: F.demo.sampleReps }));
+  mount('dropzone', h(F.UploadZone, { id: 'home-upload' }));
+  mount('scrub', h(Scrub));
+  mount('footbrand', h('span', { className: 'fp-root fp-brand' }, h(F.BrandMark, { size: 24 }), h('span', { className: 'fp-wordmark live-angle' }, 'FormPulse')));
+  mount('footpill', h(F.StatusPill, { label: 'ON-DEVICE', monoValue: '60 FPS' }));
+</script>
+</body>
+</html>

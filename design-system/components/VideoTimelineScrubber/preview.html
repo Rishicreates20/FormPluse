@@ -1,0 +1,16 @@
+<!-- @dsCard group="Primitives" height=150 width=560 subtitle="Example data: a 12-rep squat set, 72 s" -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>VideoTimelineScrubber · preview</title></head>
+<body>
+<div id="root" style="padding:16px"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+function Demo() {
+    var s = React.useState(22);
+    return h(F.VideoTimelineScrubber, { durationSec: 72, currentSec: s[0], reps: F.demo.sampleReps, faults: F.demo.sampleFaults, onSeek: s[1] });
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Demo));
+</script>
+</body>
+</html>

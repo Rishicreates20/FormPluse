@@ -1,0 +1,43 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FormPulse · cover</title>
+<style>
+html, body { margin: 0; background: var(--bg-canvas); }
+.cover { position: relative; width: 960px; height: 288px; overflow: hidden; background: var(--bg-canvas); }
+.cover svg { position: absolute; left: 0; top: 0; }
+.slab { fill: var(--cta-primary-bg); }
+.valid { fill: var(--state-valid); }
+.warning { fill: var(--state-warn); }
+.fault { fill: var(--state-fault); }
+.r-lg { rx: var(--radius-lg); ry: var(--radius-lg); }
+.r-sm { rx: var(--radius-sm); ry: var(--radius-sm); }
+.arc { fill: none; stroke: var(--cta-primary-text); stroke-width: var(--overlay-arc); }
+.arc-target { fill: none; stroke: var(--state-valid); stroke-width: var(--overlay-lever); }
+.name { position: absolute; left: 40px; bottom: 40px; max-width: 440px; }
+.name h1 { margin: 0; font-family: var(--font-accent); font-style: italic; font-weight: 400; font-size: 72px; line-height: 0.95; letter-spacing: 0.01em; color: var(--text-primary); }
+.name p { margin: 14px 0 0; font-family: var(--font-sans); font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+</style></head>
+<body>
+<div class="cover">
+  <!-- blocks: cta-primary-bg slab 328x304 bleeding off the top, right and bottom edges; state-valid 104 square (radius-lg); state-warn and state-fault 40 squares (radius-sm), kept small because they only ever mean a state
+       arrangement: one tall slab on the right with a staggered stack of state blocks to its left, all at x 512 or more
+       pattern: quarter arcs from the slab's bottom-left corner, the goniometer arc the overlay draws at every vertex joint; the third arc in state-valid is the same right angle the logo mark draws, the target being reached
+       scales: arc radii 64, 128, 192, 256 (space-4 times 4); block gaps space-6; strokes overlay-arc and overlay-lever in cta-primary-text and state-valid; corners radius-lg and radius-sm -->
+  <svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+    <rect class="slab r-lg" x="640" y="-8" width="328" height="304"></rect>
+    <path class="arc" d="M640 224 A64 64 0 0 1 704 288"></path>
+    <path class="arc" d="M640 160 A128 128 0 0 1 768 288"></path>
+    <path class="arc-target" d="M640 96 A192 192 0 0 1 832 288"></path>
+    <path class="arc" d="M640 32 A256 256 0 0 1 896 288"></path>
+    <rect class="valid r-lg" x="512" y="40" width="104" height="104"></rect>
+    <rect class="warning r-sm" x="512" y="168" width="40" height="40"></rect>
+    <rect class="fault r-sm" x="576" y="168" width="40" height="40"></rect>
+  </svg>
+  <div class="name">
+    <h1>FormPulse</h1>
+    <p>Real-time joint tracking. Zero cloud video.</p>
+  </div>
+</div>
+</body>
+</html>

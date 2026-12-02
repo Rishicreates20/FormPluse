@@ -1,0 +1,12 @@
+<!-- @dsCard group="Primitives" height=170 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MetricTile · preview</title></head>
+<body class="fp-stage">
+<div class="fp-row" id="root" style="align-items:flex-start"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, h(F.MetricTile, { label: 'Valid Reps', value: '08', size: 'hero', sublabel: '0 partial' }), h(F.MetricTile, { label: 'Phase', value: 'LOWERING', align: 'right', sublabel: '0.8s tempo' }), h(F.MetricTile, { label: 'Partial', value: '02', tone: 'warn', surface: 'solid' }), h(F.MetricTile, { label: 'Avg ROM', value: '76\u00b0', surface: 'solid' })));
+</script>
+</body>
+</html>

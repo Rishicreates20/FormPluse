@@ -1,0 +1,12 @@
+<!-- @dsCard group="Primitives" height=64 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>StatusPill · preview</title></head>
+<body>
+<div class="fp-row" id="root"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, h(F.StatusPill, { label: 'ON-DEVICE', monoValue: '60 FPS' }), h(F.StatusPill, { label: 'CONFIDENCE', monoValue: '96%' }), h(F.StatusPill, { dotColor: 'neutral', label: '3D WORLD' }), h(F.StatusPill, { dotColor: 'warn', label: 'DIM LIGHT' })));
+</script>
+</body>
+</html>

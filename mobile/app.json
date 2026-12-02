@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0B0E13",
+    "backgroundColor": "#090A0B",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.formpulse.app"
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.formpulse.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0E13",
+        "backgroundColor": "#090A0B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -32,7 +32,8 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
