@@ -44,7 +44,8 @@ object Routes {
     const val MAIN = "main"
     const val SETTINGS = "settings"
     const val ANALYZE = "analyze"
-    fun session(t: ExerciseType) = "session/${t.name}"
+    /** null = auto-detect the exercise from the movement. */
+    fun session(t: ExerciseType?) = "session/${t?.name ?: "AUTO"}"
     fun summary(id: Long) = "summary/$id"
     fun workout(planId: String) = "workout/$planId"
     fun planEdit(planId: String?) = "plan/${planId ?: "new"}"
@@ -87,13 +88,14 @@ fun AppNav(startOnboarding: Boolean) {
             "session/{type}",
             arguments = listOf(navArgument("type") { type = NavType.StringType }),
         ) { entry ->
-            val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type")!!) }.getOrDefault(ExerciseType.SQUAT)
+            val arg = entry.arguments?.getString("type")
+            val type = if (arg == "AUTO") null else runCatching { ExerciseType.valueOf(arg!!) }.getOrDefault(ExerciseType.SQUAT)
             val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
             FormPulseTheme(settings.theme, forceDark = true) {
                 SystemBars()
                 Box(Modifier.fillMaxSize().background(Fp.c.bg)) {
                     SessionScreen(
-                        type = type,
+                        routeType = type,
                         onClose = { nav.popBackStack() },
                         onFinished = {
                             nav.navigate(Routes.summary(Routes.PENDING)) { popUpTo("session/{type}") { inclusive = true } }

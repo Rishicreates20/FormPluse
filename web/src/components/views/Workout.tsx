@@ -141,7 +141,7 @@ export default function Workout({ planId, settings, user, onSettings, onSaveSet,
         key={`${current.index}-${stage.attempt}`}
         exercise={current.exercise}
         settings={settings}
-        setNumber={current.setInStep}
+        setNumberFor={() => current.setInStep}
         onSettings={onSettings}
         onExit={() => setStage({ name: "paused" })}
         guide={{

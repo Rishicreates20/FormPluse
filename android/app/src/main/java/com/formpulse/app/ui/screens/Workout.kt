@@ -87,7 +87,7 @@ fun WorkoutScreen(planId: String, onExit: () -> Unit, onOpenSet: (Long) -> Unit)
         // Each set gets its own view-model store so the camera and pose model are released after it.
         PerSetOwner(stage.attempt) {
             SessionScreen(
-                type = current.exercise,
+                routeType = current.exercise,
                 guide = GuidedSet("SET ${current.index + 1}/${ui.slots.size}", current.reps, Plans.introCue(current, ui.slots.size)),
                 onSkip = { vm.skip() },
                 onClose = { vm.pause() },

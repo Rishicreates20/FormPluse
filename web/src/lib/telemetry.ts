@@ -86,6 +86,10 @@ export const EXERCISE_CARD: Record<ExerciseId, { name: string; joint: string; jo
 
 export const EXERCISE_ORDER: ExerciseId[] = ["squat", "pushup", "curl", "press", "lunge"];
 
+/** "auto" = let the pose-based detector (lib/autodetect.ts) pick the exercise. */
+export type ExerciseChoice = ExerciseId | "auto";
+export const AUTO_CARD = { name: "Auto-detect", joint: "Just start moving · we name the exercise", target: "AUTO", view: "ANY" };
+
 const PHASES: Record<ExerciseId, Record<Phase, string>> = {
   squat: { IDLE: "READY", UP: "READY", DESCENDING: "LOWERING", BOTTOM: "BOTTOM", ASCENDING: "DRIVING" },
   lunge: { IDLE: "READY", UP: "READY", DESCENDING: "LOWERING", BOTTOM: "BOTTOM", ASCENDING: "DRIVING" },

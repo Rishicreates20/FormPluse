@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.formpulse.engine.Exercise
+import com.formpulse.engine.ExerciseDetector
 import com.formpulse.engine.ExerciseType
+import com.formpulse.engine.Pose
 import com.formpulse.engine.RomTracker
 import com.formpulse.engine.SetSummary
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -21,7 +24,7 @@ data class VideoProgress(
     val preview: PoseFrame?,
 )
 
-data class VideoResult(val summary: SetSummary, val durationS: Double, val fps: Double)
+data class VideoResult(val summary: SetSummary, val durationS: Double, val fps: Double, val type: ExerciseType)
 
 /**
  * Analyses a saved video on the device, frame by frame at up to 30 FPS, with the
@@ -29,7 +32,11 @@ data class VideoResult(val summary: SetSummary, val durationS: Double, val fps: 
  */
 class VideoAnalyzer(private val context: Context) {
 
-    suspend fun analyze(uri: Uri, type: ExerciseType, use3d: Boolean, onProgress: (VideoProgress) -> Unit): VideoResult {
+    /**
+     * type null = auto-detect: poses are buffered until the detector names the
+     * exercise, then replayed into it, so the result matches a manual pick.
+     */
+    suspend fun analyze(uri: Uri, type: ExerciseType?, use3d: Boolean, onProgress: (VideoProgress) -> Unit): VideoResult {
         val mmr = MediaMetadataRetriever()
         mmr.setDataSource(context, uri)
         try {
@@ -38,8 +45,12 @@ class VideoAnalyzer(private val context: Context) {
             require(durationMs > 0) { "Couldn't read the video's length" }
             val fps = if (frameCount > 0) frameCount * 1000.0 / durationMs else 30.0
             val step = maxOf(1, Math.round(fps / 30.0).toInt())
-            val exercise = type.create(use3d)
-            val rom = if (exercise == null) RomTracker(use3d) else null
+            this.use3d = use3d
+            detected = type
+            detector = if (type == null) ExerciseDetector() else null
+            buffer.clear()
+            exercise = type?.create(use3d)
+            val rom = if (type == ExerciseType.ROM) RomTracker(use3d) else null
             PoseTracker(context, RunningMode.VIDEO).use { tracker ->
                 val indices = if (frameCount > 0) (0 until frameCount step step).toList() else emptyList()
                 if (indices.isNotEmpty()) {
@@ -47,7 +58,7 @@ class VideoAnalyzer(private val context: Context) {
                         currentCoroutineContext().ensureActive()
                         val bmp = runCatching { mmr.getFrameAtIndex(i) }.getOrNull() ?: return@forEachIndexed
                         val tMs = (i * 1000.0 / fps)
-                        process(tracker, scaled(bmp), tMs, exercise, rom)?.let { f ->
+                        process(tracker, scaled(bmp), tMs, rom)?.let { f ->
                             report(onProgress, n, indices.size, exercise, f)
                         }
                     }
@@ -58,23 +69,45 @@ class VideoAnalyzer(private val context: Context) {
                         currentCoroutineContext().ensureActive()
                         val tUs = n * 33_333L
                         val bmp = mmr.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
-                        process(tracker, scaled(bmp), tUs / 1000.0, exercise, rom)?.let { f ->
+                        process(tracker, scaled(bmp), tUs / 1000.0, rom)?.let { f ->
                             report(onProgress, n, total, exercise, f)
                         }
                     }
                 }
             }
-            exercise?.finish(durationMs.toDouble())
-            val summary = exercise?.summary() ?: rom!!.summary()
-            return VideoResult(summary, durationMs / 1000.0, fps)
+            val found = detected ?: throw IllegalStateException("couldn't tell which exercise this is. Pick it from the list and try again")
+            val ex = exercise
+            ex?.finish(durationMs.toDouble())
+            val summary = ex?.summary() ?: rom!!.summary()
+            return VideoResult(summary, durationMs / 1000.0, fps, found)
         } finally {
             runCatching { mmr.release() }
         }
     }
 
-    private fun process(tracker: PoseTracker, bmp: Bitmap, tMs: Double, exercise: com.formpulse.engine.Exercise?, rom: RomTracker?): PoseFrame? {
+    private var use3d = true
+    private var exercise: Exercise? = null
+    private var detected: ExerciseType? = null
+    private var detector: ExerciseDetector? = null
+    private val buffer = ArrayList<Pair<Pose?, Double>>()
+
+    private fun process(tracker: PoseTracker, bmp: Bitmap, tMs: Double, rom: RomTracker?): PoseFrame? {
         val f = tracker.detectVideo(bmp, tMs.toLong())
-        if (exercise != null) exercise.update(f.pose, tMs) else rom?.update(f.pose)
+        val d = detector
+        if (d != null) {
+            buffer += f.pose to tMs
+            val label = d.push(f.pose, tMs).label
+            if (label != null) {
+                val ex = label.create(use3d)!!
+                for ((pose, t) in buffer) ex.update(pose, t)
+                buffer.clear()
+                detector = null
+                detected = label
+                exercise = ex
+            }
+        } else {
+            exercise?.update(f.pose, tMs) ?: rom?.update(f.pose)
+        }
         return f
     }
 

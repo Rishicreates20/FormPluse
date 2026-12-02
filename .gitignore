@@ -5,3 +5,4 @@ __pycache__/
 *.csv
 !results/*.mp4
 data/
+!web/tests/fixtures/*.csv

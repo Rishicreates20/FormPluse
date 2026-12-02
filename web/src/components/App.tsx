@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import type { ExerciseId } from "@/lib/exercises";
+import type { ExerciseChoice } from "@/lib/telemetry";
 import { loadHistory, saveRecord, type SetRecord } from "@/lib/history";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import { loadProfile, pushSet, saveProfile, syncHistory, type Profile } from "@/lib/cloud";
@@ -21,7 +21,7 @@ import Workout from "./views/Workout";
 
 export type Route =
   | { name: "home" }
-  | { name: "live"; exercise?: ExerciseId }
+  | { name: "live"; exercise?: ExerciseChoice }
   | { name: "upload" }
   | { name: "history" }
   | { name: "progress" }
@@ -32,7 +32,7 @@ export type Route =
   | { name: "plan-edit"; id?: string }
   | { name: "workout"; planId: string };
 
-const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge"];
+const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge", "auto"];
 
 export function parseHash(hash: string): Route {
   const [name, arg, arg2] = hash.replace(/^#\/?/, "").split("/");
@@ -47,7 +47,7 @@ export function parseHash(hash: string): Route {
     case "live":
     case "session":
     case "train":
-      return { name: "live", exercise: EXERCISE_IDS.includes(arg) ? (arg as ExerciseId) : undefined };
+      return { name: "live", exercise: EXERCISE_IDS.includes(arg) ? (arg as ExerciseChoice) : undefined };
     case "upload":
     case "analyze":
       return { name: "upload" };

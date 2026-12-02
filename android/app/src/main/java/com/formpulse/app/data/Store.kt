@@ -27,6 +27,8 @@ data class Settings(
     val experience: String = "Intermediate",
     val targetReps: Int = 0,
     val lastExercise: ExerciseType = ExerciseType.SQUAT,
+    /** Train starts in auto-detect mode: the exercise is named from the movement. */
+    val autoDetect: Boolean = true,
     val memberSince: Long = 0L,
     /** Daily ring goals on the Progress tab. */
     val goalReps: Int = 60,
@@ -58,6 +60,7 @@ class SettingsStore(context: Context) {
             experience = p.getString("experience", "Intermediate") ?: "Intermediate",
             targetReps = p.getInt("targetReps", 0),
             lastExercise = runCatching { ExerciseType.valueOf(p.getString("lastExercise", "SQUAT")!!) }.getOrDefault(ExerciseType.SQUAT),
+            autoDetect = p.getBoolean("autoDetect", true),
             memberSince = since,
             goalReps = p.getInt("goalReps", 60),
             goalMinutes = p.getInt("goalMinutes", 10),
@@ -82,6 +85,7 @@ class SettingsStore(context: Context) {
             .putInt("goalReps", s.goalReps)
             .putInt("goalMinutes", s.goalMinutes)
             .putInt("goalScore", s.goalScore)
+            .putBoolean("autoDetect", s.autoDetect)
             .apply()
     }
 }

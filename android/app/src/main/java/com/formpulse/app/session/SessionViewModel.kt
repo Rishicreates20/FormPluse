@@ -9,12 +9,15 @@ import com.formpulse.app.data.CameraView
 import com.formpulse.app.data.SetRecord
 import com.formpulse.app.pose.PoseFrame
 import com.formpulse.app.pose.PoseTracker
+import com.formpulse.engine.DetectState
 import com.formpulse.engine.Exercise
+import com.formpulse.engine.ExerciseDetector
 import com.formpulse.engine.ExerciseType
 import com.formpulse.engine.Fault
 import com.formpulse.engine.Joint
 import com.formpulse.engine.Landmarks
 import com.formpulse.engine.Phase
+import com.formpulse.engine.Pose
 import com.formpulse.engine.RepEvent
 import com.formpulse.engine.RomTracker
 import com.formpulse.engine.Severity
@@ -67,6 +70,11 @@ data class SessionUi(
     val error: String? = null,
     val savedId: Long? = null,
     val guide: GuidedSet? = null,
+    /** Started in auto-detect mode (type is a placeholder until detected). */
+    val auto: Boolean = false,
+    /** Live and still working out the exercise. */
+    val detecting: Boolean = false,
+    val detect: DetectState? = null,
 )
 
 class SessionViewModel(app: Application) : AndroidViewModel(app) {
@@ -89,11 +97,18 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private var countdownJob: Job? = null
     private var initialised = false
     private var inFrameSince = 0L
+    private var detector: ExerciseDetector? = null
+    /** Poses seen while detecting, replayed into the exercise once it is known. */
+    private val buffer = ArrayDeque<Pair<Pose?, Long>>()
 
-    fun start(type: ExerciseType, guide: GuidedSet? = null) {
+    /** type null = auto-detect: frame the whole body, then name the exercise from the first rep. */
+    fun start(type: ExerciseType?, guide: GuidedSet? = null) {
         if (initialised) return
         initialised = true
-        _ui.update { if (guide != null) it.copy(type = type, guide = guide, targetReps = guide.targetReps) else it.copy(type = type) }
+        _ui.update {
+            val base = it.copy(type = type ?: ExerciseType.SQUAT, auto = type == null)
+            if (guide != null) base.copy(guide = guide, targetReps = guide.targetReps) else base
+        }
         try {
             tracker = PoseTracker(getApplication<Application>(), RunningMode.LIVE_STREAM, ::onFrame) { e ->
                 _ui.update { it.copy(error = e.message ?: "Pose tracking failed") }
@@ -146,9 +161,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private fun beginLive() {
         val type = _ui.value.type
         val use3d = AppGraph.settings.state.value.use3d
+        liveStart = lastTs
+        if (_ui.value.auto) {
+            detector = ExerciseDetector()
+            buffer.clear()
+            _ui.update { it.copy(stage = Stage.LIVE, liveStartMs = System.currentTimeMillis(), detecting = true) }
+            voice.say("Go. Start your first rep", force = true)
+            return
+        }
         exercise = type.create(use3d)
         if (type == ExerciseType.ROM) rom = RomTracker(use3d)
-        liveStart = lastTs
         _ui.update { it.copy(stage = Stage.LIVE, liveStartMs = System.currentTimeMillis()) }
         voice.say(if (type == ExerciseType.ROM) "Go" else "Go. Start when you're ready", force = true)
     }
@@ -171,6 +193,28 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val t = (f.timestampMs - liveStart).toDouble()
+        detector?.let { d ->
+            buffer.addLast(f.pose to f.timestampMs)
+            while (buffer.isNotEmpty() && f.timestampMs - buffer.first().second > DETECT_BUFFER_MS) buffer.removeFirst()
+            val st = d.push(f.pose, t)
+            val label = st.label
+            if (label == null) {
+                _ui.update { it.copy(frame = f, framing = framing, detect = st) }
+                return
+            }
+            // Replay silently so the reps done while detecting still count.
+            val ex = label.create(AppGraph.settings.state.value.use3d)!!
+            for ((pose, ts) in buffer) ex.update(pose, (ts - liveStart).toDouble())
+            buffer.clear()
+            detector = null
+            exercise = ex
+            _ui.update {
+                it.copy(type = label, detecting = false, detect = st, frame = f, reps = ex.reps, partials = ex.partials,
+                    phase = ex.counter.state)
+            }
+            voice.say(if (ex.reps > 0) "${label.label}. ${ex.reps} so far" else "${label.label}. Keep going", force = true)
+            return
+        }
         val ex = exercise
         if (ex != null) {
             val res = ex.update(f.pose, t)
@@ -234,6 +278,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val DETECT_BUFFER_MS = 10_000L
         private val HEAD = intArrayOf(Landmarks.NOSE)
         private val ANKLES = intArrayOf(27, 28)
         private val HIPS = intArrayOf(23, 24)
