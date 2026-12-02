@@ -98,11 +98,13 @@ private fun checksFor(type: ExerciseType): List<Pair<List<String>, String>> = wh
 }
 
 @Composable
-fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Unit) {
+fun SessionScreen(routeType: ExerciseType?, onClose: () -> Unit, onFinished: () -> Unit) {
     val context = LocalContext.current
     val vm: SessionViewModel = viewModel()
-    LaunchedEffect(type) { vm.start(type) }
+    LaunchedEffect(routeType) { vm.start(routeType) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // In auto-detect mode this is a placeholder (squat framing) until detected.
+    val type = ui.type
 
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -144,7 +146,7 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
                 SkeletonOverlay(ui.frame, skeletonColor, Modifier.fillMaxSize())
                 if (!setup) {
                     Box(Modifier.fillMaxWidth().padding(10.dp)) {
-                        if (type == ExerciseType.ROM) RomPanel(ui) else RepHeader(ui, type)
+                        if (type == ExerciseType.ROM) RomPanel(ui) else if (!ui.detecting) RepHeader(ui, type)
                     }
                 }
             } else {
@@ -161,7 +163,10 @@ fun SessionScreen(type: ExerciseType, onClose: () -> Unit, onFinished: () -> Uni
         if (setup) {
             if (hasCamera) SetupPanel(ui, type, vm)
         } else {
-            if (type != ExerciseType.ROM) {
+            if (ui.detecting) {
+                DetectPanel(ui)
+                Spacer(Modifier.height(10.dp))
+            } else if (type != ExerciseType.ROM) {
                 LivePanel(ui, type)
                 Spacer(Modifier.height(10.dp))
             }
@@ -187,6 +192,7 @@ private fun Pill(content: @Composable () -> Unit) {
 @Composable
 private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: SessionViewModel) {
     val m = meta(type)
+    val name = if (ui.auto && (ui.detecting || ui.stage != Stage.LIVE)) "Auto-detect" else m.short
     val panel = Panel
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ui.stage == Stage.LIVE) {
@@ -198,7 +204,7 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(Lime))
                     Spacer(Modifier.width(8.dp))
-                    Text(m.short.uppercase() + " · ", color = Color(0xFFA1A1AA), style = FpType.label)
+                    Text(name.uppercase() + " · ", color = Color(0xFFA1A1AA), style = FpType.label)
                     Text(fmtClock(((now - ui.liveStartMs) / 1000).coerceAtLeast(0)), color = Color.White, style = FpType.liveAngle)
                 }
             }
@@ -207,7 +213,7 @@ private fun TopBar(ui: SessionUi, type: ExerciseType, onClose: () -> Unit, vm: S
         } else {
             CircleIconButton(FpIcons.Back, bg = panel, onClick = onClose)
             Spacer(Modifier.weight(1f))
-            Pill { Text("SET UP · ${m.short.uppercase()}", color = Color.White, style = FpType.label) }
+            Pill { Text("SET UP · ${name.uppercase()}", color = Color.White, style = FpType.label) }
             Spacer(Modifier.weight(1f))
             CircleIconButton(FpIcons.Flip, bg = panel) { vm.flipCamera() }
         }
@@ -270,7 +276,8 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (type == ExerciseType.SQUAT || type == ExerciseType.LUNGE)
+                    if (ui.auto) "Keep your whole body in frame. Start moving after the countdown and we'll name the exercise after one rep."
+                    else if (type == ExerciseType.SQUAT || type == ExerciseType.LUNGE)
                         "Side view tracks depth and torso lean best. Use front view to check knee cave."
                     else "Side view gives the cleanest joint angles for this exercise.",
                     color = Color(0xFFA1A1AA), fontSize = 14.sp,
@@ -285,7 +292,7 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                 Row {
                     SetupStat("Body visible", "${ui.framing.visibleCount}/33", Lime, Modifier.weight(1f))
                     SetupStat("Confidence", String.format(java.util.Locale.US, "%.2f", ui.framing.confidence), Lime, Modifier.weight(1f))
-                    if (type != ExerciseType.ROM) SetupStat(meta(type).angleName, fmt0(primaryAngle(ui.frame, probe), "°"), Color.White, Modifier.weight(1f))
+                    if (type != ExerciseType.ROM && !ui.auto) SetupStat(meta(type).angleName, fmt0(primaryAngle(ui.frame, probe), "°"), Color.White, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,6 +324,31 @@ private fun SetupPanel(ui: SessionUi, type: ExerciseType, vm: SessionViewModel) 
                 .clickable { vm.startCountdown() },
             contentAlignment = Alignment.Center,
         ) { Text((if (ui.framing.hasPose) "Waiting for full body…" else "Looking for you…").uppercase(), color = Color(0xFFA1A1AA), style = FpType.cta) }
+    }
+}
+
+/** Shown while auto-detect works out the exercise. */
+@Composable
+private fun DetectPanel(ui: SessionUi) {
+    val d = ui.detect
+    val guess = d?.candidate?.let { meta(it).label }
+    DarkPanel {
+        Column {
+            Text(
+                (if (guess != null) "Looks like · $guess" else if (d?.hint == "Step into view") "Step into view" else "Start your first rep").uppercase(),
+                color = Color.White, style = FpType.label.copy(fontSize = 14.sp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (guess != null) "Finish the rep to confirm. Reps done now still count."
+                else "Squat, push-up, curl, shoulder press or lunge. We'll name it after one rep.",
+                color = Color(0xFFA1A1AA), fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x26FFFFFF))) {
+                Box(Modifier.fillMaxWidth((d?.progress ?: 0.0).toFloat()).height(4.dp).background(Lime))
+            }
+        }
     }
 }
 

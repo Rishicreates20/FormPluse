@@ -27,6 +27,8 @@ data class Settings(
     val experience: String = "Intermediate",
     val targetReps: Int = 0,
     val lastExercise: ExerciseType = ExerciseType.SQUAT,
+    /** Train starts in auto-detect mode: the exercise is named from the movement. */
+    val autoDetect: Boolean = true,
     val memberSince: Long = 0L,
 )
 
@@ -54,6 +56,7 @@ class SettingsStore(context: Context) {
             experience = p.getString("experience", "Intermediate") ?: "Intermediate",
             targetReps = p.getInt("targetReps", 0),
             lastExercise = runCatching { ExerciseType.valueOf(p.getString("lastExercise", "SQUAT")!!) }.getOrDefault(ExerciseType.SQUAT),
+            autoDetect = p.getBoolean("autoDetect", true),
             memberSince = since,
         )
     }
@@ -72,6 +75,7 @@ class SettingsStore(context: Context) {
             .putString("experience", s.experience)
             .putInt("targetReps", s.targetReps)
             .putString("lastExercise", s.lastExercise.name)
+            .putBoolean("autoDetect", s.autoDetect)
             .apply()
     }
 }

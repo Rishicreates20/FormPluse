@@ -53,11 +53,12 @@ private val SELECTOR = mapOf(
 )
 
 @Composable
-fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnalyze: () -> Unit) {
+fun TrainScreen(onStart: (ExerciseType?) -> Unit, onSettings: () -> Unit, onAnalyze: () -> Unit) {
     val c = Fp.c
     val sets by AppGraph.history.sets.collectAsStateWithLifecycle()
     val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
     val selected = settings.lastExercise
+    val auto = settings.autoDetect
     val week = weekStats(sets)
     val todayIdx = LocalDate.now().dayOfWeek.value - 1
 
@@ -104,14 +105,32 @@ fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnaly
                 Text("TARGET · VIEW", style = FpType.section, color = c.text2)
             }
             Spacer(Modifier.height(8.dp))
+            FpCard(
+                Modifier.fillMaxWidth(),
+                selected = auto,
+                padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                onClick = { AppGraph.settings.update { it.copy(autoDetect = true) } },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AUTO-DETECT", style = FpType.selectorName, color = c.text)
+                        Text("Just start moving · we name the exercise", style = FpType.data, color = c.text2, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Badge("AUTO")
+                    Spacer(Modifier.width(8.dp))
+                    Badge("ANY", fg = c.text2, bg = Color.Transparent)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             for (m in EXERCISES) {
-                val on = m.type == selected
+                val on = !auto && m.type == selected
                 val (joint, target, view) = SELECTOR.getValue(m.type)
                 FpCard(
                     Modifier.fillMaxWidth(),
                     selected = on,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    onClick = { AppGraph.settings.update { it.copy(lastExercise = m.type) } },
+                    onClick = { AppGraph.settings.update { it.copy(lastExercise = m.type, autoDetect = false) } },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -131,9 +150,13 @@ fun TrainScreen(onStart: (ExerciseType) -> Unit, onSettings: () -> Unit, onAnaly
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             val m = meta(selected)
             PrimaryButton(
-                if (selected == ExerciseType.ROM) "Start range of motion" else "Start ${m.label.lowercase()} set",
+                when {
+                    auto -> "Start set · auto-detect"
+                    selected == ExerciseType.ROM -> "Start range of motion"
+                    else -> "Start ${m.label.lowercase()} set"
+                },
                 icon = FpIcons.Play,
-            ) { onStart(selected) }
+            ) { onStart(if (auto) null else selected) }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(FpIcons.Lock, null, tint = c.muted, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(6.dp))

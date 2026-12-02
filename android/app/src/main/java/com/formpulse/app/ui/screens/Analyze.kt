@@ -81,7 +81,8 @@ fun AnalyzeScreen(onBack: () -> Unit, onResult: () -> Unit) {
     val history by AppGraph.history.sets.collectAsStateWithLifecycle()
     var uri by remember { mutableStateOf<Uri?>(null) }
     var name by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(settings.lastExercise) }
+    // null = auto-detect from the movement in the clip.
+    var type by remember { mutableStateOf<ExerciseType?>(if (settings.autoDetect) null else settings.lastExercise) }
     var view by remember { mutableStateOf(settings.defaultView) }
     var progress by remember { mutableStateOf<VideoProgress?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -109,7 +110,7 @@ fun AnalyzeScreen(onBack: () -> Unit, onResult: () -> Unit) {
                     VideoAnalyzer(context).analyze(u, type, settings.use3d) { p -> progress = p }
                 }
                 AppGraph.pending = SetRecord(
-                    id = startedAt, exercise = type.code, startedAt = startedAt, durationS = result.durationS,
+                    id = startedAt, exercise = result.type.code, startedAt = startedAt, durationS = result.durationS,
                     source = "video", cameraView = view.name, videoName = name, summary = result.summary,
                 )
                 progress = null
@@ -164,6 +165,7 @@ fun AnalyzeScreen(onBack: () -> Unit, onResult: () -> Unit) {
             }
             SectionLabel("What's in the video?")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Auto-detect", selected = type == null) { type = null }
                 for (m in EXERCISES) Chip(m.label, selected = m.type == type) { type = m.type }
             }
             Spacer(Modifier.height(12.dp))
@@ -220,7 +222,7 @@ private fun StepRow(active: Int) {
 }
 
 @Composable
-private fun Analyzing(p: VideoProgress, type: ExerciseType, onCancel: () -> Unit) {
+private fun Analyzing(p: VideoProgress, type: ExerciseType?, onCancel: () -> Unit) {
     val c = Fp.c
     val frac = if (p.total > 0) p.frame.toFloat() / p.total else 0f
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
