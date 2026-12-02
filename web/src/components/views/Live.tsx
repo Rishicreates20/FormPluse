@@ -2,24 +2,31 @@
 /*
  * Live set: pick a movement, framing guide until the body is locked, then the
  * LiveWorkoutHud. Always dark. Pose estimation runs in the browser.
+ *
+ * Auto-detect (#/live/auto): no framing step. The user just starts moving; the
+ * pose-based detector names the exercise after the first rep, and the frames
+ * seen so far are replayed into the tracker so that rep still counts.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ExerciseDetector, type DetectState } from "@/lib/autodetect";
 import { EXERCISES, type ExerciseId } from "@/lib/exercises";
 import type { FramingCheck } from "@/lib/framing";
 import type { OverlayPoint, OverlayState } from "@/lib/fpOverlay";
 import { newId, type SetRecord } from "@/lib/history";
 import { SIDES } from "@/lib/pose";
-import { PoseEngine, type ModelVariant } from "@/lib/poseEngine";
+import { PoseEngine, type ModelVariant, type PoseFrame } from "@/lib/poseEngine";
 import type { Settings } from "@/lib/settings";
-import { EXERCISE_CARD, EXERCISE_ORDER, jointsFor, leverFor, thresholdsOf, toTelemetry, type TelemetrySnapshot } from "@/lib/telemetry";
+import { AUTO_CARD, EXERCISE_CARD, EXERCISE_ORDER, jointsFor, type ExerciseChoice, leverFor, thresholdsOf, toTelemetry, type TelemetrySnapshot } from "@/lib/telemetry";
 import { repTimeline, Tracker } from "@/lib/tracker";
 import { VoiceCoach } from "@/lib/voice";
 import { ActionButton, ExerciseSelectorCard, FramingGuide, LiveWorkoutHud, RomGaugeBar, SessionBar, SkeletonOverlay, type OverlayFit } from "../fp";
 
-type Stage = "loading" | "setup" | "active" | "error";
+type Stage = "loading" | "setup" | "detect" | "active" | "error";
 const SETUP_HOLD_MS = 1000;
 const COUNTDOWN_S = 3;
 const TARGETS = [0, 5, 8, 10, 12, 15, 20];
+/** Frames kept while detecting, replayed into the tracker once the exercise is known. */
+const DETECT_BUFFER_MS = 10_000;
 
 export function framingCopy(f: FramingCheck, locked: boolean, countdown: number | null): { title: string; detail: string } {
   if (locked) return { title: "Ready", detail: countdown ? `Starting in ${countdown}` : "Stand tall to lock baseline" };
@@ -34,7 +41,7 @@ export function framingCopy(f: FramingCheck, locked: boolean, countdown: number 
 }
 
 export default function Live({ exercise, settings, setNumberFor, onSettings, onExit, onDone }: {
-  exercise?: ExerciseId;
+  exercise?: ExerciseChoice;
   settings: Settings;
   setNumberFor: (id: ExerciseId) => number;
   onSettings: (p: Partial<Settings>) => void;
@@ -42,7 +49,7 @@ export default function Live({ exercise, settings, setNumberFor, onSettings, onE
   onDone: (rec: SetRecord) => void;
 }) {
   if (!exercise) return <Pick onExit={onExit} />;
-  return <Session exercise={exercise} settings={settings} setNumber={setNumberFor(exercise)} onSettings={onSettings} onExit={onExit} onDone={onDone} />;
+  return <Session exercise={exercise === "auto" ? null : exercise} settings={settings} setNumberFor={setNumberFor} onSettings={onSettings} onExit={onExit} onDone={onDone} />;
 }
 
 function Pick({ onExit }: { onExit: () => void }) {
@@ -54,6 +61,7 @@ function Pick({ onExit }: { onExit: () => void }) {
           <span>Pick a movement</span>
           <span>Target · View</span>
         </div>
+        <ExerciseSelectorCard name={AUTO_CARD.name} jointLabel={AUTO_CARD.joint} targetBadge={AUTO_CARD.target} recommendedView={AUTO_CARD.view} onSelect={() => (window.location.hash = "#/live/auto")} />
         {EXERCISE_ORDER.map((id) => {
           const c = EXERCISE_CARD[id];
           return <ExerciseSelectorCard key={id} name={c.name} jointLabel={c.joint} targetBadge={c.target} recommendedView={c.view} onSelect={() => (window.location.hash = `#/live/${id}`)} />;
@@ -63,17 +71,27 @@ function Pick({ onExit }: { onExit: () => void }) {
   );
 }
 
-function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: {
-  exercise: ExerciseId;
+function Session({ exercise, settings, setNumberFor, onSettings, onExit, onDone }: {
+  /** null = auto-detect. */
+  exercise: ExerciseId | null;
   settings: Settings;
-  setNumber: number;
+  setNumberFor: (id: ExerciseId) => number;
   onSettings: (p: Partial<Settings>) => void;
   onExit: () => void;
   onDone: (rec: SetRecord) => void;
 }) {
-  const info = EXERCISES.find((e) => e.id === exercise)!;
-  const card = EXERCISE_CARD[exercise];
-  const th = thresholdsOf(exercise);
+  const auto = exercise == null;
+  // The exercise being tracked; in auto mode it is set once detected.
+  const [current, setCurrent] = useState<ExerciseId | null>(exercise);
+  const exRef = useRef<ExerciseId | null>(exercise);
+  const shown = current ?? "squat"; // placeholder copy until detection
+  const info = EXERCISES.find((e) => e.id === shown)!;
+  const card = EXERCISE_CARD[shown];
+  const th = thresholdsOf(shown);
+  const thRef = useRef(th);
+  const setNumber = current ? setNumberFor(current) : 1;
+  const setNumberRef = useRef(setNumber);
+  setNumberRef.current = setNumber;
   const videoRef = useRef<HTMLVideoElement>(null);
   const voiceRef = useRef<VoiceCoach | null>(null);
   const trackerRef = useRef<Tracker | null>(null);
@@ -96,6 +114,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
   const [setupAngle, setSetupAngle] = useState<number | null>(null);
   const [tel, setTel] = useState<TelemetrySnapshot | null>(null);
   const [target, setTarget] = useState(0);
+  const [detect, setDetect] = useState<DetectState | null>(null);
 
   const go = (s: Stage) => {
     stageRef.current = s;
@@ -111,33 +130,34 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
 
   const finish = useCallback(() => {
     const tr = trackerRef.current;
-    if (finished.current || !tr) return;
+    const id = exRef.current;
+    if (finished.current || !tr || !id) return;
     finished.current = true;
     tr.exercise.finish(tRef.current);
     const elapsed = stageRef.current === "active" ? tRef.current - startRef.current : 0;
     onDone({
       id: newId(),
-      exercise,
+      exercise: id,
       createdAt: Date.now(),
       durationS: Math.round(elapsed / 100) / 10,
       source: "camera",
       view: settings.view,
-      setNumber,
+      setNumber: setNumberRef.current,
       summary: tr.exercise.summary(),
       miscounts: [],
       timeline: repTimeline(tr.exercise).map((r) => ({ ...r, startMs: r.startMs - startRef.current, endMs: r.endMs - startRef.current })),
     });
-  }, [exercise, onDone, settings.view, setNumber]);
+  }, [onDone, settings.view]);
 
   const beginSet = useCallback(() => {
     if (stageRef.current !== "setup") return;
     countdownRef.current = null;
     setCountdown(null);
-    trackerRef.current = new Tracker(exercise, voiceRef.current);
+    trackerRef.current = new Tracker(exRef.current!, voiceRef.current);
     startRef.current = tRef.current;
     voiceRef.current?.say("Go", { force: true });
     go("active");
-  }, [exercise]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -147,7 +167,9 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
     const video = videoRef.current!;
     const voice = (voiceRef.current = new VoiceCoach());
     voice.enabled = settings.voice;
-    const setupTracker = new Tracker(exercise, null);
+    const setupTracker = exercise ? new Tracker(exercise, null) : null;
+    const detector = new ExerciseDetector();
+    const buffer: { frame: PoseFrame | null; t: number; aspect: number }[] = [];
     const wide = window.matchMedia("(min-width: 900px)");
     let okSince: number | null = null;
     let lastUi = 0;
@@ -168,7 +190,27 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
       const uiTick = now - lastUi > 80;
       if (uiTick) lastUi = now;
 
-      if (stageRef.current === "setup") {
+      if (stageRef.current === "detect") {
+        buffer.push({ frame, t: now, aspect });
+        while (buffer.length && now - buffer[0].t > DETECT_BUFFER_MS) buffer.shift();
+        const d = detector.push(frame?.pose ?? null, now);
+        ovRef.current = { locked: d.candidate != null };
+        if (d.label) {
+          // Replay what we saw silently so the reps done while detecting count.
+          const id = d.label;
+          const tr = new Tracker(id, null);
+          for (const b of buffer) tr.update(b.frame, b.t, b.aspect);
+          tr.voice = voice;
+          exRef.current = id;
+          thRef.current = thresholdsOf(id);
+          trackerRef.current = tr;
+          startRef.current = buffer[0]?.t ?? now;
+          buffer.length = 0;
+          setCurrent(id);
+          voice.say(`${EXERCISE_CARD[id].name}. ${tr.exercise.reps ? `${tr.exercise.reps} so far.` : "Keep going."}`, { force: true });
+          go("active");
+        } else if (uiTick) setDetect(d);
+      } else if (stageRef.current === "setup" && setupTracker) {
         const fr = setupTracker.frame(frame, aspect);
         const ex = setupTracker.exercise;
         let angle: number | null = null;
@@ -182,7 +224,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
         if (fr.ok) okSince ??= now;
         else okSince = null;
         const isReady = okSince != null && now - okSince > SETUP_HOLD_MS;
-        ovRef.current = { locked: isReady, angle, target: th.target, increasing: th.increasing, lever: leverFor(setupTracker, side), joints: jointsFor(setupTracker, side) };
+        ovRef.current = { locked: isReady, angle, target: thRef.current.target, increasing: thRef.current.increasing, lever: leverFor(setupTracker, side), joints: jointsFor(setupTracker, side) };
         if (isReady && countdownRef.current == null) {
           countdownRef.current = now + COUNTDOWN_S * 1000;
           voice.say("Ready. Starting in 3.", { force: true });
@@ -199,11 +241,11 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
         const tr = trackerRef.current;
         const s = tr.update(frame, now, aspect);
         const res = tr.lastResult!;
-        const t = toTelemetry(exercise, setNumber, tr, s);
+        const t = toTelemetry(exRef.current!, setNumberRef.current, tr, s);
         ovRef.current = {
           angle: res.angle,
-          target: th.target,
-          increasing: th.increasing,
+          target: thRef.current.target,
+          increasing: thRef.current.increasing,
           fault: t.activeFault?.tone === "fault",
           lever: leverFor(tr, res.side),
           joints: jointsFor(tr, res.side),
@@ -232,7 +274,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
         engine = await enginePromise;
         if (cancelled) return;
         await video.play();
-        go("setup");
+        go(exercise ? "setup" : "detect");
         raf = requestAnimationFrame(loop);
       } catch (err) {
         if (cancelled) return;
@@ -281,7 +323,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
         ) : (
           <div className="live-setup">
             <SkeletonOverlay landmarksRef={lmRef} stateRef={ovRef} fitRef={fitRef} scrim style={{ position: "absolute", inset: 0 }} label="Pose skeleton for framing" />
-            <SessionBar exercise={card.name.toUpperCase()} setNumber={setNumber} elapsedSec={0} live={stage === "setup" && ready} muted={!settings.voice} onToggleMute={toggleMute} onClose={onExit} />
+            <SessionBar exercise={auto && !current ? AUTO_CARD.name.toUpperCase() : card.name.toUpperCase()} setNumber={setNumber} elapsedSec={0} live={stage === "setup" && ready} muted={!settings.voice} onToggleMute={toggleMute} onClose={onExit} />
             {stage === "setup" && <FramingGuide locked={ready} view={settings.view} title={copy.title} detail={copy.detail} />}
             {stage === "loading" && (
               <div className="live-center">
@@ -300,6 +342,24 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
                   <ActionButton onClick={() => window.location.reload()}>Retry</ActionButton>
                   <ActionButton variant="secondary" href="#/upload">Upload Video</ActionButton>
                 </div>
+              </div>
+            )}
+            {stage === "detect" && (
+              <div className="live-sheet">
+                <div className="fp-glass fp-dock" role="status" aria-live="polite">
+                  <div className="label">{detect?.candidate ? `Looks like · ${EXERCISE_CARD[detect.candidate].name}` : detect?.hint === "Step into view" ? "Step into view" : "Start your first rep"}</div>
+                  <div className="micro fp-secondary">
+                    {detect?.candidate
+                      ? "Finish the rep to confirm. Reps done now still count."
+                      : "Squat, push-up, curl, shoulder press or lunge. Keep your whole body in frame and we'll name it after one rep."}
+                  </div>
+                  <div className="detect-bar" aria-hidden="true">
+                    <div style={{ width: `${Math.round((detect?.progress ?? 0) * 100)}%` }} />
+                  </div>
+                </div>
+                <ActionButton variant="ghost" fullWidth href="#/live">
+                  Pick it myself
+                </ActionButton>
               </div>
             )}
             {stage === "setup" && (

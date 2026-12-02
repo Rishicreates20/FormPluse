@@ -5,12 +5,13 @@
  * skeleton replayed over the video, the rep timeline and Set Review.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ExerciseDetector } from "@/lib/autodetect";
 import type { ExerciseId } from "@/lib/exercises";
 import type { OverlayPoint, OverlayState } from "@/lib/fpOverlay";
 import { newId, type SetRecord } from "@/lib/history";
-import { PoseEngine } from "@/lib/poseEngine";
+import { PoseEngine, type PoseFrame } from "@/lib/poseEngine";
 import type { Settings } from "@/lib/settings";
-import { EXERCISE_CARD, EXERCISE_ORDER, faultMarks, FAULT_LABELS, formatTime, jointsFor, leverFor, repsOf, thresholdsOf } from "@/lib/telemetry";
+import { AUTO_CARD, EXERCISE_CARD, EXERCISE_ORDER, faultMarks, type ExerciseChoice, FAULT_LABELS, formatTime, jointsFor, leverFor, repsOf, thresholdsOf } from "@/lib/telemetry";
 import { frameAt, repTimeline, Tracker, unflatten } from "@/lib/tracker";
 import { ActionButton, ExerciseSelectorCard, FaultBanner, MetricTile, SetSummary, SkeletonOverlay, StatusPill, UploadZone, VideoTimelineScrubber, type OverlayFit } from "../fp";
 import { downloadJson } from "./Review";
@@ -31,7 +32,8 @@ interface Progress {
 
 export default function VideoCheck({ settings, onSave, signedIn }: { settings: Settings; onSave: (r: SetRecord) => void; signedIn: boolean }) {
   const [step, setStep] = useState<Step>("choose");
-  const [exercise, setExercise] = useState<ExerciseId>("squat");
+  const [exercise, setExercise] = useState<ExerciseChoice>("auto");
+  const [detected, setDetected] = useState<ExerciseId | null>(null);
   const [view, setView] = useState<"side" | "front">(settings.view);
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -77,8 +79,13 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
     let cancelled = false;
     const video = videoRef.current!;
     let engine: PoseEngine | null = null;
-    const tracker = (trackerRef.current = new Tracker(exercise, null, true));
-    const th = thresholdsOf(exercise);
+    // Auto-detect: frames are buffered until the detector names the exercise,
+    // then replayed into a fresh tracker, so the result matches a manual pick.
+    let tracker: Tracker | null = (trackerRef.current = exercise === "auto" ? null : new Tracker(exercise, null, true));
+    let th = tracker ? thresholdsOf(tracker.id) : null;
+    const detector = exercise === "auto" ? new ExerciseDetector() : null;
+    const buffer: { frame: PoseFrame | null; t: number }[] = [];
+    setDetected(null);
 
     (async () => {
       try {
@@ -109,23 +116,39 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
           const time = Math.min((i + 0.5) / FPS, duration); // mid-frame, so each seek lands on exactly one frame
           await seek(time);
           const frame = engine.process(video, time * 1000);
-          const s = tracker.update(frame, time * 1000, aspect);
-          const res = tracker.lastResult!;
           lmRef.current = frame ? frame.norm.map(([x, y], k) => ({ x, y, visibility: frame.visibility[k] })) : null;
-          ovRef.current = { angle: res.angle, target: th.target, increasing: th.increasing, fault: res.severity === "CRITICAL", lever: leverFor(tracker, res.side), joints: jointsFor(tracker, res.side) };
+          if (!tracker && detector) {
+            buffer.push({ frame, t: time * 1000 });
+            const id = detector.push(frame?.pose ?? null, time * 1000).label;
+            if (id) {
+              tracker = trackerRef.current = new Tracker(id, null, true);
+              th = thresholdsOf(id);
+              for (const b of buffer) tracker.update(b.frame, b.t, aspect);
+              buffer.length = 0;
+              setDetected(id);
+            }
+          } else if (tracker) {
+            tracker.update(frame, time * 1000, aspect);
+          }
+          const res = tracker?.lastResult;
+          ovRef.current = tracker && res && th
+            ? { angle: res.angle, target: th.target, increasing: th.increasing, fault: res.severity === "CRITICAL", lever: leverFor(tracker, res.side), joints: jointsFor(tracker, res.side) }
+            : { locked: false };
           const now = performance.now();
           if (now - lastUi > 120 || i === total) {
             lastUi = now;
             const rate = (now - t0) / (i + 1);
-            setProgress({ frame: i, total, pct: i / total, etaS: i > 10 ? ((total - i) * rate) / 1000 : null, reps: s.reps, partials: s.partials, faults: s.faultsFlagged });
+            const ex = tracker?.exercise;
+            setProgress({ frame: i, total, pct: i / total, etaS: i > 10 ? ((total - i) * rate) / 1000 : null, reps: ex?.reps ?? 0, partials: ex?.partials ?? 0, faults: ex?.events.length ?? 0 });
           }
           await new Promise((r) => setTimeout(r, 0));
         }
         if (cancelled) return;
+        if (!tracker) throw new Error("Couldn't tell which exercise this is · Pick it from the list and analyze again");
         tracker.exercise.finish(duration * 1000);
         setRecord({
           id: newId(),
-          exercise,
+          exercise: tracker.id,
           createdAt: Date.now(),
           durationS: Math.round(duration * 10) / 10,
           source: "file",
@@ -171,7 +194,7 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
     );
   }
 
-  const card = EXERCISE_CARD[exercise];
+  const card = exercise !== "auto" ? EXERCISE_CARD[exercise] : detected ? EXERCISE_CARD[detected] : AUTO_CARD;
   return (
     <main className="fp-wrap page">
       <div className="page-head">
@@ -236,6 +259,7 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
               <span>Target · View</span>
             </div>
             <div className="picker-grid">
+              <ExerciseSelectorCard name={AUTO_CARD.name} jointLabel="Named from the movement in the clip" targetBadge={AUTO_CARD.target} recommendedView={AUTO_CARD.view} selected={exercise === "auto"} onSelect={() => setExercise("auto")} />
               {EXERCISE_ORDER.map((id) => {
                 const c = EXERCISE_CARD[id];
                 return <ExerciseSelectorCard key={id} name={c.name} jointLabel={c.joint} targetBadge={c.target} recommendedView={c.view} selected={exercise === id} onSelect={() => setExercise(id)} />;

@@ -166,6 +166,8 @@ body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antiali
 .vc-stage .fp-overlay { position: absolute; inset: 0; pointer-events: none; }
 .vc-stage .fp-banner { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); }
 .vc-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--track); }
+.detect-bar { height: 4px; border-radius: 2px; overflow: hidden; background: var(--track); }
+.detect-bar > div { height: 100%; background: var(--state-valid, var(--text-primary)); transition: width 120ms linear; }
 .vc-progress > div { height: 100%; background: var(--text-primary); transition: width 75ms linear; }
 .vc-top { position: absolute; left: var(--space-3); top: var(--space-3); right: var(--space-3); display: flex; justify-content: space-between; gap: var(--space-2); z-index: 2; }
 .vc-controls { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

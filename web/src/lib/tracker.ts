@@ -59,7 +59,8 @@ export class Tracker {
 
   constructor(
     readonly id: ExerciseId,
-    private voice: VoiceCoach | null,
+    /** Settable so buffered frames can be replayed silently before going live. */
+    public voice: VoiceCoach | null,
     private record = false,
   ) {
     this.exercise = EXERCISES.find((e) => e.id === id)!.create();
