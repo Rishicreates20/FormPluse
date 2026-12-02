@@ -278,7 +278,8 @@ export function VideoTimelineScrubber({ durationSec, currentSec, reps, faults, o
   const trackRef = useRef<HTMLDivElement>(null);
   const seek = (s: number) => onSeek?.(Math.min(dur, Math.max(0, s)));
   const pct = (s: number) => Math.min(100, Math.max(0, (s / dur) * 100)) + "%";
-  const faultDots = faults.filter((f) => f.code !== "PARTIAL");
+  // Partial-type codes show as amber rep blocks; coral dots are form faults only.
+  const faultDots = faults.filter((f) => f.code !== "PARTIAL" && FAULT_LABELS[f.code]?.tone !== "warn");
   return (
     <div className={cx("fp-root fp-card fp-scrub", className)}>
       <div className="fp-scrub-head micro">
