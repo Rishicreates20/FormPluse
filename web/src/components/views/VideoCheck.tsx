@@ -9,6 +9,7 @@ import type { ExerciseId } from "@/lib/exercises";
 import type { OverlayPoint, OverlayState } from "@/lib/fpOverlay";
 import { newId, type SetRecord } from "@/lib/history";
 import { PoseEngine } from "@/lib/poseEngine";
+import { PoseWorkerEngine } from "@/lib/poseWorker";
 import type { Settings } from "@/lib/settings";
 import { EXERCISE_CARD, EXERCISE_ORDER, faultMarks, FAULT_LABELS, formatTime, jointsFor, leverFor, repsOf, thresholdsOf } from "@/lib/telemetry";
 import { frameAt, repTimeline, Tracker, unflatten } from "@/lib/tracker";
@@ -76,7 +77,7 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
     if (step !== "analyzing" || !url || !file) return;
     let cancelled = false;
     const video = videoRef.current!;
-    let engine: PoseEngine | null = null;
+    let engine: PoseEngine | PoseWorkerEngine | null = null;
     const tracker = (trackerRef.current = new Tracker(exercise, null, true));
     const th = thresholdsOf(exercise);
 
@@ -93,7 +94,11 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
         const duration = Math.min(video.duration, MAX_SEC);
         const total = Math.max(1, Math.floor(duration * FPS) - 1);
         setProgress((p) => p && { ...p, total });
-        engine = await PoseEngine.create("full");
+        // Inference runs in a Web Worker so the page stays responsive; the main-thread engine is the fallback.
+        engine = await PoseWorkerEngine.create("full").catch((e) => {
+          console.warn("FormPulse: pose worker unavailable, analysing on the main thread", e);
+          return PoseEngine.create("full");
+        });
         if (cancelled) return;
         fitRef.current = { videoW: video.videoWidth, videoH: video.videoHeight, mode: "contain" };
         const aspect = video.videoWidth / video.videoHeight;
@@ -108,7 +113,8 @@ export default function VideoCheck({ settings, onSave, signedIn }: { settings: S
         for (let i = 0; i <= total && !cancelled; i++) {
           const time = Math.min((i + 0.5) / FPS, duration); // mid-frame, so each seek lands on exactly one frame
           await seek(time);
-          const frame = engine.process(video, time * 1000);
+          const frame = await engine.process(video, time * 1000);
+          if (cancelled) break;
           const s = tracker.update(frame, time * 1000, aspect);
           const res = tracker.lastResult!;
           lmRef.current = frame ? frame.norm.map(([x, y], k) => ({ x, y, visibility: frame.visibility[k] })) : null;
