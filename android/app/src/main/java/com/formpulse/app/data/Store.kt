@@ -28,6 +28,10 @@ data class Settings(
     val targetReps: Int = 0,
     val lastExercise: ExerciseType = ExerciseType.SQUAT,
     val memberSince: Long = 0L,
+    /** Daily ring goals on the Progress tab. */
+    val goalReps: Int = 60,
+    val goalMinutes: Int = 10,
+    val goalScore: Int = 80,
 )
 
 /** App settings in SharedPreferences, exposed as a StateFlow. */
@@ -55,6 +59,9 @@ class SettingsStore(context: Context) {
             targetReps = p.getInt("targetReps", 0),
             lastExercise = runCatching { ExerciseType.valueOf(p.getString("lastExercise", "SQUAT")!!) }.getOrDefault(ExerciseType.SQUAT),
             memberSince = since,
+            goalReps = p.getInt("goalReps", 60),
+            goalMinutes = p.getInt("goalMinutes", 10),
+            goalScore = p.getInt("goalScore", 80),
         )
     }
 
@@ -72,6 +79,9 @@ class SettingsStore(context: Context) {
             .putString("experience", s.experience)
             .putInt("targetReps", s.targetReps)
             .putString("lastExercise", s.lastExercise.name)
+            .putInt("goalReps", s.goalReps)
+            .putInt("goalMinutes", s.goalMinutes)
+            .putInt("goalScore", s.goalScore)
             .apply()
     }
 }
