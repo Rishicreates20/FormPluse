@@ -224,3 +224,53 @@ body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antiali
 .pg-fault-bar span { display: block; height: 100%; border-radius: var(--radius-full); }
 .pg-fault-bar .warn { background: var(--state-warn); }
 .pg-fault-bar .fault { background: var(--state-fault); }
+
+/* Goal rings: reps (green), active time (blue), form score (pink). Validated for CVD on both surfaces. */
+:root, [data-theme="dark"] { --ring-reps: #10b981; --ring-time: #3b82f6; --ring-form: #ec4899; }
+[data-theme="light"] { --ring-reps: #059669; --ring-time: #2563eb; --ring-form: #db2777; }
+.pg-hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }
+@media (max-width: 860px) { .pg-hero { grid-template-columns: minmax(0, 1fr); } }
+.pg-today, .pg-streakcard { padding: var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.pg-today-body { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; }
+.pg-rings { display: block; flex: none; }
+.pg-ring-track { fill: none; opacity: 0.2; }
+.pg-ring-fill { fill: none; stroke-linecap: round; }
+.pg-ring.reps circle { stroke: var(--ring-reps); }
+.pg-ring.time circle { stroke: var(--ring-time); }
+.pg-ring.form circle { stroke: var(--ring-form); }
+.pg-ring-stats { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.pg-ring-stat { display: grid; grid-template-columns: 4px minmax(0, 1fr); gap: var(--space-3); align-items: stretch; }
+.pg-ring-sw { border-radius: var(--radius-full); }
+.pg-ring-stat.reps .pg-ring-sw { background: var(--ring-reps); }
+.pg-ring-stat.time .pg-ring-sw { background: var(--ring-time); }
+.pg-ring-stat.form .pg-ring-sw { background: var(--ring-form); }
+.pg-ring-stat .metric { display: flex; align-items: baseline; gap: var(--space-1); flex-wrap: wrap; }
+.pg-ring-done { color: var(--state-valid-ink); }
+.pg-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-hairline); }
+@media (max-width: 480px) { .pg-goals { grid-template-columns: minmax(0, 1fr); } .pg-today-body { justify-content: center; } }
+.pg-weekrings { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1_5); margin-top: auto; padding-top: var(--space-3); }
+.pg-weekring { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--text-secondary); }
+.pg-weekring.future { opacity: 0.4; }
+.pg-weekring.today .tick { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.pg-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.pg-hist-head { margin-top: var(--space-2); padding-top: var(--space-5); border-top: 1px solid var(--border-hairline); margin-bottom: calc(-1 * var(--space-3)); }
+.pg-trend { position: relative; padding: var(--space-3_5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.pg-arrow { position: absolute; top: var(--space-3); right: var(--space-3); width: 24px; height: 24px; border-radius: var(--radius-full); display: grid; place-items: center; font: 700 13px/1 var(--font-mono); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
+.pg-arrow.up { color: var(--state-valid-ink); border-color: var(--state-valid-border); background: var(--state-valid-soft); }
+.pg-arrow.down { color: var(--state-warn-ink); border-color: var(--state-warn-border); background: var(--state-warn-soft); }
+.pg-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); }
+.pg-award { border: 1px solid var(--border-hairline); border-radius: var(--radius-lg); background: var(--bg-surface); padding: var(--space-4) var(--space-3); display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1); }
+.pg-medal { width: 64px; height: 64px; margin-bottom: var(--space-1); }
+.pg-medal-track { fill: none; stroke: var(--track); stroke-width: 4; }
+.pg-medal-fill { fill: none; stroke: var(--text-muted); stroke-width: 4; stroke-linecap: round; }
+.pg-medal-face { fill: var(--bg-sunken); stroke: var(--border-hairline); }
+.pg-medal text { fill: var(--text-muted); font: 700 12px/1 var(--font-sans); letter-spacing: 0.04em; }
+.pg-award:not(.earned) .pg-award-title { color: var(--text-secondary); }
+.pg-award.earned { --medal: var(--ring-reps); }
+.pg-award.earned.streak { --medal: var(--ring-time); }
+.pg-award.earned.form { --medal: var(--ring-form); }
+.pg-award.earned.rings { --medal: var(--ring-reps); }
+.pg-award.earned.variety { --medal: var(--ring-time); }
+.pg-award.earned .pg-medal-fill { stroke: var(--medal); }
+.pg-award.earned .pg-medal-face { fill: var(--medal); stroke: none; }
+.pg-award.earned .pg-medal text { fill: #ffffff; }

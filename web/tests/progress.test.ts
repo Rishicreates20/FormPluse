@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetRecord } from "../src/lib/history";
-import { byExercise, dailyScore, mondayOf, streaks, thisWeekDays, topFaults, weekly } from "../src/lib/progress";
+import { awards, byExercise, dailyScore, DEFAULT_GOALS, dayRings, mondayOf, streaks, thisWeekDays, topFaults, trends, weekly, weekRings } from "../src/lib/progress";
 
 // Wednesday 2026-12-02 18:00 local
 const NOW = new Date(2026, 11, 2, 18, 0).getTime();
@@ -71,5 +71,44 @@ describe("progress", () => {
     const f = topFaults([set(0, { faults: { KNEE_VALGUS: 2, TORSO_LEAN: 1 } }), set(3, { faults: { KNEE_VALGUS: 1 } }), set(40, { faults: { HIP_SAG: 9 } })], 28, NOW);
     expect(f.items).toEqual([{ code: "KNEE_VALGUS", count: 3 }, { code: "TORSO_LEAN", count: 1 }]);
     expect(f.reps).toBe(20);
+  });
+});
+
+
+
+describe("rings, trends, awards", () => {
+  const goals = { reps: 20, minutes: 1, score: 80 };
+  it("day rings measure reps, minutes and score against goals", () => {
+    const r = dayRings([set(0, { valid: 10, score: 90 }), set(0, { valid: 15, score: 70 })], new Date(2026, 11, 2).getTime(), goals);
+    expect(r).toMatchObject({ reps: 25, minutes: 1, score: 80, sets: 2, closed: 3 });
+    expect(r.repsP).toBeCloseTo(1.25);
+    expect(dayRings([], new Date(2026, 11, 2).getTime(), goals)).toMatchObject({ closed: 0, score: null, scoreP: 0 });
+  });
+
+  it("week rings cover Monday to Sunday", () => {
+    const w = weekRings([set(2, { valid: 20 })], goals, NOW);
+    expect(w).toHaveLength(7);
+    expect(w[0].reps).toBe(20);
+  });
+
+  it("trends compare the last 28 days with the 28 before", () => {
+    const t = trends([set(1, { valid: 56, score: 90 }), set(40, { valid: 28, score: 60 })], NOW);
+    const by = Object.fromEntries(t.map((x) => [x.key, x]));
+    expect(by.reps.recent).toBeCloseTo(2);
+    expect(by.reps.previous).toBeCloseTo(1);
+    expect(by.reps.dir).toBe("up");
+    expect(by.score.dir).toBe("up");
+    expect(trends([set(1)], NOW)[0].dir).toBe("none");
+  });
+
+  it("awards track streaks, totals and rings", () => {
+    const list = [set(0, { valid: 60 }), set(1, { valid: 60, score: 100 }), set(2, { valid: 10 })];
+    const a = Object.fromEntries(awards(list, DEFAULT_GOALS, NOW).map((x) => [x.id, x]));
+    expect(a.first.earned).toBe(true);
+    expect(a.streak3.earned).toBe(true);
+    expect(a.streak7.progress).toBeCloseTo(3 / 7);
+    expect(a.reps100.earned).toBe(true);
+    expect(a.perfect.earned).toBe(true);
+    expect(a.variety.earned).toBe(false);
   });
 });

@@ -174,3 +174,136 @@ export function topFaults(list: SetRecord[], days = 28, now = Date.now(), limit 
   const items = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([code, count]) => ({ code, count }));
   return { items, reps };
 }
+
+// ---------------------------------------------------------------------------
+// Daily goal rings, trends and awards
+// ---------------------------------------------------------------------------
+
+export interface Goals {
+  reps: number;
+  minutes: number;
+  score: number;
+}
+export const DEFAULT_GOALS: Goals = { reps: 60, minutes: 10, score: 80 };
+
+export interface DayRings {
+  day: number;
+  reps: number;
+  minutes: number;
+  score: number | null;
+  sets: number;
+  /** Fraction of each goal reached (can exceed 1). */
+  repsP: number;
+  minutesP: number;
+  scoreP: number;
+  closed: number;
+}
+
+function setsOn(list: SetRecord[], day: number) {
+  const next = addDays(day, 1);
+  return list.filter((r) => r.createdAt >= day && r.createdAt < next);
+}
+
+export function ringsFor(rs: SetRecord[], day: number, goals: Goals): DayRings {
+  const reps = rs.reduce((s, r) => s + r.summary.valid_reps, 0);
+  const minutes = rs.reduce((s, r) => s + (r.durationS || 0), 0) / 60;
+  const score = mean(scoresOf(rs));
+  const repsP = goals.reps > 0 ? reps / goals.reps : 0;
+  const minutesP = goals.minutes > 0 ? minutes / goals.minutes : 0;
+  const scoreP = score == null || goals.score <= 0 ? 0 : score / goals.score;
+  return { day, reps, minutes, score, sets: rs.length, repsP, minutesP, scoreP, closed: [repsP, minutesP, scoreP].filter((p) => p >= 1).length };
+}
+
+export const dayRings = (list: SetRecord[], day: number, goals: Goals) => ringsFor(setsOn(list, day), day, goals);
+
+/** Monday..Sunday rings for the current week. */
+export function weekRings(list: SetRecord[], goals: Goals, now = Date.now()): DayRings[] {
+  const mon = mondayOf(now);
+  return Array.from({ length: 7 }, (_, i) => dayRings(list, addDays(mon, i), goals));
+}
+
+export interface Trend {
+  key: "reps" | "minutes" | "score" | "days";
+  label: string;
+  unit: string;
+  recent: number | null;
+  previous: number | null;
+  dir: "up" | "down" | "flat" | "none";
+}
+
+/** Last 28 days against the 28 before: daily averages (reps, minutes), mean score, training days per week. */
+export function trends(list: SetRecord[], now = Date.now()): Trend[] {
+  const end = addDays(dayStart(now), 1);
+  const mid = addDays(end, -28);
+  const start = addDays(mid, -28);
+  const a = list.filter((r) => r.createdAt >= mid && r.createdAt < end);
+  const b = list.filter((r) => r.createdAt >= start && r.createdAt < mid);
+  const hasPrev = b.length > 0;
+  const per = (rs: SetRecord[]) => ({
+    reps: rs.reduce((s, r) => s + r.summary.valid_reps, 0) / 28,
+    minutes: rs.reduce((s, r) => s + (r.durationS || 0), 0) / 60 / 28,
+    score: mean(scoresOf(rs)),
+    days: (new Set(rs.map((r) => dayStart(r.createdAt))).size / 28) * 7,
+  });
+  const A = per(a), B = per(b);
+  const dir = (x: number | null, y: number | null, tol: number): Trend["dir"] => {
+    if (x == null || y == null || !hasPrev) return "none";
+    if (Math.abs(x - y) <= Math.max(tol, Math.abs(y) * 0.05)) return "flat";
+    return x > y ? "up" : "down";
+  };
+  return [
+    { key: "reps", label: "Valid reps", unit: "/day", recent: A.reps, previous: hasPrev ? B.reps : null, dir: dir(A.reps, B.reps, 0.5) },
+    { key: "minutes", label: "Active time", unit: "min/day", recent: A.minutes, previous: hasPrev ? B.minutes : null, dir: dir(A.minutes, B.minutes, 0.1) },
+    { key: "score", label: "Form score", unit: "avg", recent: A.score, previous: hasPrev ? B.score : null, dir: dir(A.score, B.score, 1) },
+    { key: "days", label: "Training days", unit: "/week", recent: A.days, previous: hasPrev ? B.days : null, dir: dir(A.days, B.days, 0.25) },
+  ];
+}
+
+export interface Award {
+  id: string;
+  title: string;
+  detail: string;
+  /** Short text drawn inside the badge. */
+  mark: string;
+  kind: "streak" | "reps" | "form" | "rings" | "variety";
+  earned: boolean;
+  /** 0..1 towards earning it. */
+  progress: number;
+}
+
+export function awards(list: SetRecord[], goals: Goals, now = Date.now()): Award[] {
+  const st = streaks(list, now);
+  const total = list.reduce((s, r) => s + r.summary.valid_reps, 0);
+  const perfect = list.some((r) => r.summary.form_score === 100 && r.summary.valid_reps >= 5);
+  const byDay = new Map<number, SetRecord[]>();
+  for (const r of list) {
+    const d = dayStart(r.createdAt);
+    byDay.set(d, [...(byDay.get(d) ?? []), r]);
+  }
+  const ringDays = [...byDay.entries()].filter(([d, rs]) => ringsFor(rs, d, goals).closed === 3).length;
+  const byWeek = new Map<number, Set<number>>();
+  for (const d of byDay.keys()) {
+    const w = mondayOf(d);
+    byWeek.set(w, (byWeek.get(w) ?? new Set()).add(d));
+  }
+  const bestWeekDays = Math.max(0, ...[...byWeek.values()].map((s) => s.size));
+  const kinds = new Set(list.map((r) => r.exercise)).size;
+  const cap = (x: number) => Math.max(0, Math.min(1, x));
+  const a = (id: string, title: string, detail: string, mark: string, kind: Award["kind"], value: number, target: number): Award => ({
+    id, title, detail, mark, kind, earned: value >= target, progress: cap(value / target),
+  });
+  return [
+    a("first", "First set", "Save your first set", "1", "reps", list.length, 1),
+    a("streak3", "3-day streak", "Train 3 days in a row", "3D", "streak", st.best, 3),
+    a("streak7", "7-day streak", "Train 7 days in a row", "7D", "streak", st.best, 7),
+    a("streak30", "30-day streak", "Train 30 days in a row", "30D", "streak", st.best, 30),
+    a("reps100", "100 reps", "100 valid reps in total", "100", "reps", total, 100),
+    a("reps1k", "1,000 reps", "1,000 valid reps in total", "1K", "reps", total, 1000),
+    a("reps5k", "5,000 reps", "5,000 valid reps in total", "5K", "reps", total, 5000),
+    a("perfect", "Perfect set", "A set of 5+ reps scoring 100", "100%", "form", perfect ? 1 : 0, 1),
+    a("rings1", "All rings", "Close all three rings in a day", "3/3", "rings", ringDays, 1),
+    a("rings10", "Ring regular", "Close all rings on 10 days", "×10", "rings", ringDays, 10),
+    a("week5", "Five-day week", "Train 5 days in one week", "5/7", "streak", bestWeekDays, 5),
+    a("variety", "All-rounder", "Train all five exercises", "5X", "variety", kinds, 5),
+  ];
+}

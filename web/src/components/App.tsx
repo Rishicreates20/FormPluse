@@ -149,8 +149,8 @@ export default function App() {
       saveSettings(next);
       const u = userRef.current;
       if (u) {
-        const { voice, view, theme } = next;
-        saveProfile(u, { settings: { voice, view, theme } }).catch(() => undefined);
+        const { voice, view, theme, goals } = next;
+        saveProfile(u, { settings: { voice, view, theme, goals } }).catch(() => undefined);
       }
       return next;
     });
@@ -224,7 +224,7 @@ export default function App() {
       break;
     case "progress":
       active = "Progress";
-      body = <Progress history={history} signedIn={!!user} sync={sync} />;
+      body = <Progress history={history} signedIn={!!user} sync={sync} goals={settings.goals} onGoals={(goals) => updateSettings({ goals })} />;
       break;
     case "settings":
       active = "Settings";

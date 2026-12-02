@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncState } from "../App";
 import type { ExerciseId } from "@/lib/exercises";
 import type { SetRecord } from "@/lib/history";
-import { byExercise, dailyScore, streaks, thisWeekDays, topFaults, weekly } from "@/lib/progress";
+import { awards, byExercise, dailyScore, dayRings, dayStart, streaks, topFaults, trends, weekly, weekRings, type DayRings, type Goals } from "@/lib/progress";
 import { EXERCISE_CARD, EXERCISE_ORDER, faultTitle, isWarnCode, pad2 } from "@/lib/telemetry";
 import { ActionButton, MetricTile, StatusPill } from "../fp";
 
@@ -32,14 +32,6 @@ function Tip({ x, w, children }: { x: number; w: number; children: ReactNode }) 
       {children}
     </div>
   );
-}
-
-function Delta({ value, unit = "", invert }: { value: number | null; unit?: string; invert?: boolean }) {
-  if (value == null) return <span className="fp-secondary">no data last week</span>;
-  const r = Math.round(value);
-  if (r === 0) return <span className="fp-secondary">same as last week</span>;
-  const good = invert ? r < 0 : r > 0;
-  return <span className={good ? "fp-valid" : "fp-warn"}>{`${r > 0 ? "▲ +" : "▼ "}${r}${unit} vs last week`}</span>;
 }
 
 /* Stacked weekly bars: valid reps (primary ink) with partial reps (warn) on top. */
@@ -143,18 +135,63 @@ function ScoreLine({ points, label }: { points: { start: number; score: number |
 
 type Filter = "all" | ExerciseId;
 
-export default function Progress({ history, signedIn, sync }: { history: SetRecord[]; signedIn: boolean; sync: SyncState }) {
+const RING_KEYS = ["reps", "time", "form"] as const;
+
+/* Three concentric goal rings (reps outside, active time, form score inside). Past 100% the ring keeps a full lap. */
+function Rings({ rings, size, stroke, label }: { rings: Pick<DayRings, "repsP" | "minutesP" | "scoreP">; size: number; stroke: number; label: string }) {
+  const gap = Math.max(1.5, stroke * 0.18);
+  const ps = [rings.repsP, rings.minutesP, rings.scoreP];
+  return (
+    <svg className="pg-rings" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
+      {ps.map((p, i) => {
+        const r = size / 2 - stroke / 2 - i * (stroke + gap);
+        if (r <= stroke / 2) return null;
+        const f = Math.min(1, Math.max(0, p));
+        return (
+          <g key={i} className={`pg-ring ${RING_KEYS[i]}`}>
+            <circle cx={size / 2} cy={size / 2} r={r} className="pg-ring-track" strokeWidth={stroke} />
+            {f > 0 && (
+              <circle cx={size / 2} cy={size / 2} r={r} className="pg-ring-fill" strokeWidth={stroke} pathLength={100}
+                strokeDasharray={`${Math.max(0.5, f * 100 - (f < 1 ? 0 : 0))} 100`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function RingStat({ ring, label, value, goal, p }: { ring: (typeof RING_KEYS)[number]; label: string; value: string; goal: string; p: number }) {
+  return (
+    <div className={`pg-ring-stat ${ring}`}>
+      <i className="pg-ring-sw" aria-hidden="true" />
+      <div>
+        <div className="section-header fp-secondary">{label}</div>
+        <div className="metric">
+          <span className="pg-ring-val">{value}</span>
+          <span className="label fp-secondary">{goal}</span>
+          {p >= 1 && <span className="pg-ring-done micro"> ✓ GOAL</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Progress({ history, signedIn, sync, goals, onGoals }: { history: SetRecord[]; signedIn: boolean; sync: SyncState; goals: Goals; onGoals: (g: Goals) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [editGoals, setEditGoals] = useState(false);
   const [range, setRange] = useState<"4w" | "12w">("4w");
   const now = Date.now();
   const present = useMemo(() => EXERCISE_ORDER.filter((id) => history.some((r) => r.exercise === id)), [history]);
   const list = useMemo(() => (filter === "all" ? history : history.filter((r) => r.exercise === filter)), [history, filter]);
 
   const streak = streaks(history, now);
-  const week = thisWeekDays(history, now);
+  const todayStart = dayStart(now);
+  const today = dayRings(history, todayStart, goals);
+  const week = weekRings(history, goals, now);
+  const trendList = trends(history, now);
+  const awardList = awards(history, goals, now);
   const weeks = weekly(list, 12, now);
-  const cur = weeks[weeks.length - 1];
-  const prev = weeks[weeks.length - 2];
   const scorePts =
     range === "4w"
       ? dailyScore(list, 28, now).map((p) => ({ ...p, title: new Date(p.start).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) }))
@@ -192,8 +229,49 @@ export default function Progress({ history, signedIn, sync }: { history: SetReco
         </div>
       ) : (
         <div className="stack" style={{ gap: "var(--space-6)" }}>
-          <section className="pg-streak fp-card" aria-label="Streak">
-            <div className="pg-streak-main">
+          <div className="pg-hero">
+            <section className="fp-card pg-today" aria-label="Today's rings">
+              <div className="pg-panel-head">
+                <div>
+                  <div className="section-header fp-secondary">Today</div>
+                  <div className="label">{new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }).toUpperCase()}</div>
+                </div>
+                <button type="button" className="fp-link micro" onClick={() => setEditGoals((v) => !v)} aria-expanded={editGoals}>
+                  {editGoals ? "Done" : "Edit goals"}
+                </button>
+              </div>
+              <div className="pg-today-body">
+                <Rings rings={today} size={168} stroke={18} label={`Today: ${today.reps} of ${goals.reps} reps, ${Math.round(today.minutes)} of ${goals.minutes} active minutes, form ${today.score == null ? "no score" : Math.round(today.score)} of ${goals.score}`} />
+                <div className="pg-ring-stats">
+                  <RingStat ring="reps" label="Valid reps" value={`${today.reps}`} goal={`/${goals.reps}`} p={today.repsP} />
+                  <RingStat ring="time" label="Active time" value={`${Math.round(today.minutes)}`} goal={`/${goals.minutes} MIN`} p={today.minutesP} />
+                  <RingStat ring="form" label="Form score" value={today.score == null ? "--" : `${Math.round(today.score)}`} goal={`/${goals.score}`} p={today.scoreP} />
+                </div>
+              </div>
+              {editGoals && (
+                <div className="pg-goals">
+                  {([["reps", "Reps / day", 5, 500], ["minutes", "Active min / day", 1, 120], ["score", "Form score", 50, 100]] as const).map(([k, label, min, max]) => (
+                    <label key={k} className="fp-field">
+                      <span className="micro">{label}</span>
+                      <input
+                        className="fp-input"
+                        type="number"
+                        inputMode="numeric"
+                        min={min}
+                        max={max}
+                        value={goals[k]}
+                        onChange={(e) => {
+                          const v = Math.round(Number(e.target.value));
+                          if (Number.isFinite(v)) onGoals({ ...goals, [k]: Math.min(max, Math.max(min, v)) });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="fp-card pg-streakcard" aria-label="Streak and this week">
               <div className="section-header fp-secondary">Current streak</div>
               <div className="pg-streak-num">
                 <span className="rep-hero">{pad2(streak.current)}</span>
@@ -203,21 +281,64 @@ export default function Progress({ history, signedIn, sync }: { history: SetReco
                 {streak.current === 0 ? "Save a set today to start a new streak" : streak.today ? "Trained today · keep it going tomorrow" : "Train today to keep it alive"}
                 {` · Best ${streak.best} ${streak.best === 1 ? "day" : "days"}`}
               </div>
-            </div>
-            <div className="pg-week" aria-label="This week">
-              {week.map((d, i) => {
-                const isToday = d.day === new Date(now).setHours(0, 0, 0, 0);
-                return (
-                  <div key={d.day} className="pg-weekday" title={`${new Date(d.day).toLocaleDateString(undefined, { weekday: "long" })} · ${d.sets} sets · ${d.valid} valid reps`}>
-                    <span className={`pg-cell${d.sets ? " on" : ""}${d.future ? " future" : ""}${isToday ? " today" : ""}`} aria-hidden="true">{d.sets ? "✓" : ""}</span>
-                    <span className="tick fp-secondary">{DOW[i]}</span>
-                    <span className="sr-only">{d.sets ? `${d.sets} sets` : "rest"}</span>
+              <div className="pg-weekrings" aria-label="This week's rings">
+                {week.map((d, i) => (
+                  <div key={d.day} className={`pg-weekring${d.day > todayStart ? " future" : ""}${d.day === todayStart ? " today" : ""}`}>
+                    <Rings rings={d} size={38} stroke={4.5} label={`${new Date(d.day).toLocaleDateString(undefined, { weekday: "long" })}: ${d.closed} of 3 rings closed`} />
+                    <span className="tick">{DOW[i]}</span>
                   </div>
-                );
-              })}
+                ))}
+              </div>
+              <div className="micro fp-secondary">{week.filter((d) => d.closed === 3).length} of 7 days with all rings closed this week</div>
+            </section>
+          </div>
+
+          <section className="stack" aria-label="Trends">
+            <div className="pg-sec-head">
+              <div className="section-header fp-secondary">Trends</div>
+              <div className="micro fp-secondary">Last 28 days vs the 28 before</div>
+            </div>
+            <div className="grid-4">
+              {trendList.map((t) => (
+                <div key={t.key} className="fp-card pg-trend">
+                  <span className={`pg-arrow ${t.dir}`} aria-hidden="true">{t.dir === "up" ? "↑" : t.dir === "down" ? "↓" : t.dir === "flat" ? "→" : "·"}</span>
+                  <div className="section-header fp-secondary">{t.label}</div>
+                  <div className="metric">
+                    {t.recent == null ? "--" : t.key === "score" ? Math.round(t.recent) : t.recent.toFixed(1)}{" "}
+                    <span className="micro fp-secondary">{t.unit.toUpperCase()}</span>
+                  </div>
+                  <div className="micro fp-secondary">
+                    {t.dir === "none" ? "Not enough history yet" : `${t.dir === "up" ? "Up" : t.dir === "down" ? "Down" : "Steady"} from ${t.previous == null ? "--" : t.key === "score" ? Math.round(t.previous) : t.previous.toFixed(1)}`}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
 
+          <section className="stack" aria-label="Awards">
+            <div className="pg-sec-head">
+              <div className="section-header fp-secondary">Awards</div>
+              <div className="micro fp-secondary">{awardList.filter((a) => a.earned).length} of {awardList.length} earned</div>
+            </div>
+            <div className="pg-awards">
+              {awardList.map((a) => (
+                <div key={a.id} className={`pg-award ${a.kind}${a.earned ? " earned" : ""}`} title={a.detail}>
+                  <svg className="pg-medal" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="28" className="pg-medal-track" />
+                    <circle cx="32" cy="32" r="28" className="pg-medal-fill" pathLength={100} strokeDasharray={`${a.progress * 100} 100`} transform="rotate(-90 32 32)" />
+                    <circle cx="32" cy="32" r="21" className="pg-medal-face" />
+                    <text x="32" y="36.5" textAnchor="middle">{a.mark}</text>
+                  </svg>
+                  <div className="label pg-award-title">{a.title}</div>
+                  <div className="micro fp-secondary">{a.earned ? "Earned" : `${Math.round(a.progress * 100)}% · ${a.detail}`}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="pg-sec-head pg-hist-head">
+            <div className="section-header fp-secondary">History{filter !== "all" ? ` · ${EXERCISE_CARD[filter].name}` : ""}</div>
+          </div>
           {present.length > 1 && (
             <div className="pg-filter" role="group" aria-label="Exercise">
               <div className="fp-seg micro">
@@ -229,16 +350,6 @@ export default function Progress({ history, signedIn, sync }: { history: SetReco
               </div>
             </div>
           )}
-
-          <section className="stack">
-            <div className="section-header fp-secondary">This week{filter !== "all" ? ` · ${EXERCISE_CARD[filter].name}` : ""}</div>
-            <div className="grid-4">
-              <MetricTile surface="solid" label="Valid reps" value={pad2(cur.valid)} sublabel={`${prev.valid} last week`} />
-              <MetricTile surface="solid" label="Sets" value={pad2(cur.sets)} sublabel={cur.partial ? <span className="fp-warn">{cur.partial} partial reps</span> : "0 partial reps"} />
-              <MetricTile surface="solid" label="Form score" value={cur.avgScore == null ? "--" : Math.round(cur.avgScore)} tone={cur.avgScore != null ? "valid" : "muted"} sublabel={<Delta value={cur.avgScore != null && prev.avgScore != null ? cur.avgScore - prev.avgScore : null} />} />
-              <MetricTile surface="solid" label="Active days" value={`${cur.activeDays}/7`} sublabel={`${prev.activeDays} last week`} />
-            </div>
-          </section>
 
           <div className="pg-two">
             <section className="fp-card pg-panel">
