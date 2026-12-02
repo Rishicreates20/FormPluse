@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent.parent
-WEB_DIR = ROOT / "web"
+WEB_DIR = Path(__file__).resolve().parent / "static"  # plain HTML/JS UI for the API
 RESULTS_DIR = ROOT / "results"
 DATA_DIR = Path(os.environ.get("FORMPULSE_DATA", ROOT / "data")).resolve()
 MODEL = os.environ.get("FORMPULSE_MODEL", "full")

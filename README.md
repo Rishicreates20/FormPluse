@@ -1,279 +1,161 @@
-# FormPulse: AI Workout Rep Counter & Form Checker
+<div align="center">
 
-> **Browser app:** a Next.js version that runs entirely in the browser lives in [`web/`](web/README.md).
+# FormPulse
 
-A real-time rep counter and biomechanical form checker built on pose
-estimation. It finds 33 body landmarks with **MediaPipe Pose** (pre-trained
-BlazePose, fast on CPU), smooths them with a **One-Euro filter**, measures
-joint angles from **3D world landmarks**, counts valid and partial reps with a
-**finite state machine**, flags form faults with **8-frame debouncing**, and
-gives colour-coded visual and optional **voice** feedback. At the end of a set
-it reports ROM, tempo, time under tension, a form score and a fault
-breakdown. Works with a webcam or video files (`.mp4`, `.webm`).
+**An AI personal trainer that counts your reps and checks your form in real time, entirely on your own device.**
 
-This is the Python implementation of the FormPulse engineering spec (MVP v1.0
-exercise scope). Everything runs locally; no video leaves your machine.
+[![Web](https://github.com/Rishicreates20/FormPluse/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/Rishicreates20/FormPluse/actions/workflows/web.yml)
+[![Android](https://github.com/Rishicreates20/FormPluse/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Rishicreates20/FormPluse/actions/workflows/android.yml)
+[![Python engine](https://github.com/Rishicreates20/FormPluse/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/Rishicreates20/FormPluse/actions/workflows/python.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-![Skeleton overlay with angle arc, rep counter and feedback banner](docs/demo_frame.jpg)
+[**Live demo**](https://formpulse-pink.vercel.app) · [**Download the Android APK**](https://github.com/Rishicreates20/FormPluse/releases/download/android-latest/FormPulse.apk) · [How it works](#how-it-works) · [Run it locally](#run-it-locally)
 
-## Exercises (MVP v1.0 + lunge)
+<img src="python/results/lunge_walking.gif" alt="Walking lunges filmed from behind: skeleton overlay, knee angle arc and a live rep counter" width="640">
 
-Plus a `rom` mode for stretches and mobility work: no reps, just live and
-min/max angles for both shoulders, elbows, hips and knees.
+</div>
 
+## Why
 
-| Exercise (`-e`) | Rep angle | Thresholds | Form checks (fault code) |
+Most people train alone, and bad form is invisible from the inside. FormPulse points a camera at you, tracks 33 body landmarks, measures your joint angles in 3D, and tells you, out loud and on screen, when a rep counts, when it was only partial, and what went wrong (shallow squat, hip sag, elbow drift, leaning back on a press). No wearable, no upload: **video never leaves the phone or browser**, only the numbers do.
+
+The same engine ships three ways:
+
+| | Platform | Stack | Status |
 |---|---|---|---|
-| `squat` | knee (hip-knee-ankle) | start > 160°, bottom <= 95°, partial 95-125° | depth (`SHALLOW_DEPTH`), forward torso lean (`FORWARD_LEAN`), knee cave / valgus, front view (`KNEE_VALGUS`) |
-| `pushup` | elbow (shoulder-elbow-wrist) | start > 160°, bottom <= 90°, partial 90-120° | chest depth (`SHALLOW_DEPTH`), hip sag (`HIP_SAG`), pike (`HIP_PIKE`) from shoulder-hip-ankle deviating from 180° |
-| `curl` | elbow (shoulder-elbow-wrist) | full extension > 160°, contraction < 45° | contraction (`INCOMPLETE_CONTRACTION`), upper-arm swing / elbow x-drift (`ELBOW_DRIFT`), torso swing (`BODY_SWING`) |
-| `lunge` (static or walking, either leg) | smaller of the two knee angles | start > 150°, bottom <= 115°, partial 115-130° (3D) | depth (`SHALLOW_DEPTH`), torso lean (`TORSO_LEAN`), front-knee cave, front/back view (`KNEE_VALGUS`) |
-| `press` (shoulder press) | elbow (shoulder-elbow-wrist), angle increases | rack < 118°, lockout > 150° (tuned on real footage, see Results) | overhead lockout (`INCOMPLETE_LOCKOUT`), lumbar hyperextension / leaning back (`LUMBAR_HYPEREXTENSION`) |
+| 🌐 **Web app** | Any modern browser, desktop or phone | Next.js 16, React 19, TypeScript, MediaPipe Tasks (WASM + WebGL), Web Worker inference | [Live on Vercel](https://formpulse-pink.vercel.app) |
+| 📱 **Android app** | Android 9+ | Kotlin, Jetpack Compose, CameraX, MediaPipe Tasks | [APK](https://github.com/Rishicreates20/FormPluse/releases/download/android-latest/FormPulse.apk), tested on a real phone (10/10 squats) |
+| 🐍 **Python engine** | Desktop, webcam or video files | Python, MediaPipe, OpenCV, FastAPI | Reference implementation the apps are ported from |
+
+## Features
+
+- **Real-time rep counting** for squat, push-up, bicep curl, shoulder press and lunge (static or walking, either leg), with valid vs partial reps.
+- **Form checks** with 8-frame debouncing so a single noisy frame never triggers a warning: depth, knee valgus, forward lean, hip sag and pike, elbow drift, body swing, incomplete lockout, lumbar hyperextension.
+- **Exercise auto-detect**: just start moving. A rule-based classifier over pose landmarks names the exercise after the first rep and replays the frames it buffered, so no rep is lost.
+- **Voice coaching** (Web Speech / Android TextToSpeech), throttled to one cue every 3 seconds.
+- **Video check**: upload an `.mp4` or `.webm` and get a frame-by-frame analysis with a skeleton replay, rep timeline and fault markers.
+- **Guided workout plans** with an editor, auto-starting sets, rest timer and spoken cues.
+- **Progress dashboard**: daily goal rings (reps, active minutes, form score), streaks, 28-day trends, per-exercise stats, most common faults and 12 awards.
+- **Accounts and sync** (optional): email or Google sign-in; sets, plans and workouts sync between web and Android through Supabase with row-level security.
+- **ROM mode** for stretches and mobility work: live and min/max angles for shoulders, elbows, hips and knees.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td colspan="3"><img src="docs/screenshots/progress-rings-desktop.png" alt="Progress dashboard on desktop: goal rings, streak and weekly rings"></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/progress-rings-phone.png" alt="Progress dashboard on a phone"></td>
+    <td width="33%"><img src="docs/screenshots/1-plans.png" alt="Guided workout plans"></td>
+    <td width="33%"><img src="docs/screenshots/5-rest.png" alt="Rest timer between guided sets"></td>
+  </tr>
+</table>
+
+Results on real footage (Python engine, same thresholds as the apps):
+
+| Seated shoulder press | Shoulder mobility (ROM mode) |
+|---|---|
+| <img src="python/results/shoulder_press_seated.gif" width="380" alt="Seated shoulder press, 5 of 5 reps"> | <img src="python/results/rom_shoulder_mobility.gif" width="380" alt="Shoulder mobility with live joint angles"> |
 
 ## How it works
 
-```
-[Webcam / video file]
-   -> MediaPipe Pose Landmarker (33 image + 33 world landmarks)   fitspot/pose.py
-   -> One-Euro filter on keypoints                                fitspot/geometry.py
-   -> Kinematics: 3D interior joint angles                        fitspot/geometry.py
-   -> Rep FSM + form fault engine + set metrics                   fitspot/exercises.py
-   -> Overlay / HUD (OpenCV)   -> voice cues (pyttsx3)            fitspot/overlay.py, fitspot/voice.py
-   -> Set summary JSON (shaped like the spec's exercise_sets + form_events tables)
-```
-
-**Joint angles.** For landmarks A (proximal), B (vertex), C (distal):
-`u = A - B`, `v = C - B`, `theta = arccos(u.v / (|u||v|)) * 180/pi`. By default
-the 3D world landmarks (metres, centred on the hips) are used, so angles aren't
-distorted by camera perspective or distance. `--angles 2d` uses image points.
-
-**One-Euro filter.** An adaptive low-pass filter: when joints are still it
-filters heavily (no jitter), during fast movement the cutoff rises so there's
-little lag.
-
-**Rep state machine** (squat thresholds shown):
-
-```
-IDLE --knee > 160 and visibility > 0.75--> UP
-UP --knee < 150--> DESCENDING      (track min angle)
-DESCENDING --knee <= 95--> BOTTOM
-BOTTOM --knee > 120--> ASCENDING
-ASCENDING --knee > 160--> REP_COMPLETE -> UP
-    min <= 95        -> valid rep
-    95 < min <= 125  -> partial rep ("Shallow depth")
+```mermaid
+flowchart LR
+    A[Camera or video] --> B[MediaPipe Pose Landmarker<br/>33 image + 33 3D world landmarks]
+    B --> C[One-Euro filter<br/>adaptive smoothing]
+    C --> D[3D joint angles]
+    D --> E{Auto-detect<br/>or chosen exercise}
+    E --> F[Rep state machine<br/>valid / partial]
+    E --> G[Fault engine<br/>8-frame debounce]
+    F & G --> H[Overlay, voice cues,<br/>set summary]
+    H --> I[(Local history)]
+    I -. optional sync .-> J[(Supabase Postgres<br/>row-level security)]
 ```
 
-A rep that turns around early goes DESCENDING -> ASCENDING and is scored as
-partial (or ignored if it barely moved). The shoulder press runs the same
-machine with the angle direction reversed.
+- **Pose estimation.** MediaPipe's BlazePose model finds 33 landmarks per frame on the device (WebGL in the browser with a CPU fallback, GPU/CPU on Android). On the web, video analysis runs in a **Web Worker** so the UI stays responsive.
+- **Smoothing.** A One-Euro filter on every keypoint: heavy filtering when still (no jitter), light filtering during fast movement (no lag).
+- **Angles in 3D.** Joint angles use MediaPipe's metric world landmarks, so they don't change with camera distance or perspective: `θ = arccos(u·v / |u||v|)` for the vectors from the joint to its neighbours.
+- **Rep state machine.** `UP → DESCENDING → BOTTOM → ASCENDING → REP_COMPLETE`, with per-exercise thresholds tuned on real footage (for example a straight leg reads only ~160–168° from behind, so the lunge start threshold is 150°).
+- **One engine, three languages.** The Python engine (`python/fitspot/`) is the reference; the TypeScript (`web/src/lib/`) and Kotlin (`android/engine/`) engines are line-by-line ports, and each port carries the Python test suite with it.
+- **Data model.** Sets and their form events are stored in the shape of the `exercise_sets` / `form_events` tables. When signed in, they go to Supabase Postgres where every table has own-row RLS policies, so users can only ever read and write their own rows. Sets carry a client id, so the web and Android apps sync both ways without duplicates.
 
-**Fault debouncing.** Per fault: counter +1 on frames where it's detected,
--1 otherwise (never below 0). The fault is active while the counter is >= 8
-(about 250 ms at 30 FPS), so single-frame keypoint jumps never trigger it.
+## Tech stack
 
-**Colour coding.** The tracked limb, the angle arc and the feedback are
-**green** (sound), **amber** (within 20% of a fault limit) or **red** (active
-fault). Active faults also show as toasts at the top of the screen.
+**Computer vision:** MediaPipe Tasks Pose Landmarker, One-Euro filtering, 3D kinematics  
+**Web:** Next.js 16, React 19, TypeScript 5, Tailwind CSS 4, Web Workers, Web Speech API, Vitest  
+**Android:** Kotlin 2.1, Jetpack Compose, CameraX, MediaPipe Tasks, kotlinx.serialization, JUnit  
+**Backend:** Supabase (Postgres, Auth with email and Google, row-level security); FastAPI for the Python engine's API  
+**Python:** MediaPipe, OpenCV, NumPy, pyttsx3, pytest  
+**Delivery:** GitHub Actions (web, Android and Python CI; APK release on every push to `main`), Vercel (auto-deploys `main`)  
+**Design:** a shared design system with tokens, components and fonts in [`design-system/`](design-system/README.md), applied to both apps
 
-**Voice cues** (`--voice`): new red faults and partial reps are spoken on a
-background thread, at most one cue every 3 seconds.
+## Repository layout
 
-**Set summary.** Printed when the video ends or you press `q`, and saved with
-`--summary-json`:
+```
+.
+├── web/              Next.js browser app (deployed to Vercel)
+│   ├── src/lib/      TypeScript engine: pose, geometry, exercises, auto-detect, plans, progress
+│   ├── src/components/  UI views (Live, Video Check, Plans, Progress, History, Settings, Account)
+│   ├── supabase/     database migrations
+│   └── tests/        Vitest suites + real-clip landmark fixtures
+├── android/          Native Android app
+│   ├── engine/       pure-Kotlin engine module with JVM unit tests
+│   └── app/          Compose UI, CameraX, MediaPipe, Supabase sync
+├── python/           Reference engine, CLI, FastAPI server, tests and annotated results
+├── design-system/    Tokens, components, fonts and naming used by both apps
+├── docs/             Screenshots and demo frames
+└── prototypes/       Early Expo client for the Python API (superseded by android/)
+```
 
-| Field | Meaning |
-|---|---|
-| `valid_reps`, `partial_reps`, `good_form_reps` | counts (good = valid with no red fault) |
-| `avg_rom_deg` | mean range of motion of valid reps (start angle to deepest angle) |
-| `avg_tempo_sec` | mean duration of a valid rep |
-| `time_under_tension_sec` | total time spent in reps |
-| `form_score` | 0-100: clean rep = 100, valid rep with a fault = 50, partial = 25, averaged |
-| `fault_breakdown` | count per fault code |
-| `reps`, `form_events` | per-rep details and per-fault rows (`rep_number`, `fault_code`, `severity`, `timestamp_ms`) |
+## Run it locally
 
-## Setup
-
-Python 3.9 to 3.13.
+**Web app** (Node 20+):
 
 ```bash
-git clone https://github.com/Rishicreates20/FormPluse.git
-cd FormPluse
-python -m venv .venv
-# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
+cd web
+npm install          # also copies the MediaPipe WASM runtime into public/
+npm run dev          # http://localhost:3000
+```
+
+Accounts work out of the box against the project's Supabase instance; to use your own, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `web/.env.local`. Camera access needs `localhost` or HTTPS.
+
+**Android app:** open `android/` in Android Studio (Ladybug or newer) and press Run, or:
+
+```bash
+cd android
+./gradlew :app:assembleDebug
+```
+
+**Python engine** (Python 3.9–3.13):
+
+```bash
+cd python
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+python main.py --exercise squat                       # webcam
+python main.py -e press -s press.mp4 -o out.mp4 --summary-json out.json
 ```
 
-## Run
-
-```bash
-# Webcam (default camera 0)
-python main.py --exercise squat
-python main.py --exercise pushup
-python main.py --exercise curl --voice
-python main.py --exercise press
-
-# A video file: annotated copy, per-frame CSV and set summary
-python main.py -e squat -s my_squats.mp4 -o squats_annotated.mp4 \
-    --log-csv squats.csv --summary-json squats_set.json
-
-# Headless (no window), e.g. on a server
-python main.py -e curl -s curls.webm -o out.mp4 --no-display
-```
-
-Keys while the window is open: `q`/`Esc` quit, `r` reset the counter,
-`1` squat, `2` push-up, `3` curl, `4` shoulder press, `5` lunge.
-
-Options:
-
-| Flag | Meaning |
-|---|---|
-| `-e, --exercise` | `squat`, `pushup`, `curl`, `press`, `lunge`, or `rom` (range of motion only, no reps) |
-| `-s, --source` | webcam index (`0`, `1`, ...) or a video path |
-| `-o, --output` | save the annotated video (.mp4) |
-| `--model` | `lite` (fastest), `full` (default) or `heavy` (most accurate) |
-| `--side` | `auto`, `left` or `right` body side |
-| `--angles` | `3d` (default, world landmarks) or `2d` (image points) |
-| `--no-smoothing` | turn off the One-Euro filter |
-| `--voice` | speak form cues (needs `pip install pyttsx3`) |
-| `--summary-json` | save the set summary |
-| `--log-csv` | per-frame angle, phase, reps and faults, for time-series analysis |
-| `--no-mirror` | don't mirror the webcam image |
-| `--no-display` | don't open a window |
-
-## Web app, API and phone app
-
-The engine also runs behind a small REST API (`server/app.py`, FastAPI) that
-serves a browser UI (`web/`) and an Expo phone app (`mobile/`). Upload a
-workout video, the server counts reps and checks form with the same code as
-`main.py`, and you get the annotated video, the set summary, a dashboard and
-your history. Everything stays on the machine running the server.
-
-```bash
-pip install -r requirements.txt
-uvicorn server.app:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000
-```
-
-Web pages: Dashboard (totals, form-score trend, most common faults, recent
-analyses), Analyze a video (upload + live progress), Result (overlay video,
-form score, rep-by-rep ROM, faults by rep, JSON download), Real results (the
-clips in `results/`) and Settings (dark / light / system theme).
-
-| Env var | Default | Meaning |
-|---|---|---|
-| `FORMPULSE_DATA` | `./data` | uploads, annotated videos and summaries |
-| `FORMPULSE_MODEL` | `full` | pose model: `lite`, `full` or `heavy` |
-| `FORMPULSE_MAX_UPLOAD_MB` | `200` | upload size limit |
-| `FORMPULSE_CORS_ORIGINS` | `*` | origins allowed to call the API |
-
-Annotated videos are re-encoded to H.264 when `ffmpeg` is installed so they
-play in browsers and on phones; without it they are still saved and can be
-downloaded.
-
-API (interactive docs at `/docs`):
-
-| Method | Path | |
-|---|---|---|
-| `POST` | `/api/analyses` | multipart `file` + `exercise` (`squat`, `pushup`, `curl`, `lunge`, `press`, `rom`), optional `angles` (`3d`/`2d`), `side` (`auto`/`left`/`right`). Returns `202` with the analysis; it runs in the background |
-| `GET` | `/api/analyses` | all analyses, newest first |
-| `GET` | `/api/analyses/{id}` | `status` (`queued`, `processing`, `done`, `failed`), `progress` 0-1, `live` rep count, `summary` (same shape as `--summary-json`) |
-| `GET` | `/api/analyses/{id}/video` | annotated MP4 |
-| `GET` | `/api/analyses/{id}/summary.json` | set summary download |
-| `DELETE` | `/api/analyses/{id}` | delete an analysis and its files |
-| `GET` | `/api/stats` | dashboard totals, score history, fault counts |
-| `GET` | `/api/samples` | the real-footage results in `results/` |
-| `GET` | `/api/health`, `/api/exercises` | status and exercise list |
-
-Phone app (Expo, iOS and Android):
-
-```bash
-cd mobile
-npm install
-EXPO_PUBLIC_API_URL=http://<your-computer-ip>:8000 npx expo start
-```
-
-Scan the QR code with Expo Go. The phone has to reach the server over your
-network, so start uvicorn with `--host 0.0.0.0` and use your computer's LAN
-address (you can also change it later in the app's Settings tab). Tabs: Train
-(stats + exercise picker), History, Results (real footage) and Settings
-(theme, server address). Pick a video from the camera roll and it's analysed
-on the server. Live on-device camera coaching isn't in the phone app yet; use
-`python main.py` with a webcam for that.
-
-## Results on real footage
-
-Annotated outputs are in [`results/`](results/): a compressed MP4 of the full
-clip, a GIF preview and the JSON summary for each.
-
-| Clip | Mode | Result |
-|---|---|---|
-| Walking dumbbell lunges, phone, filmed from behind (12.5 s) | `-e lunge` | **5 / 5 reps**, 0 false counts from walking, avg ROM 65°, form score 100 |
-| Seated dumbbell shoulder press, front view (20.6 s) | `-e press` | **5 / 5 reps** (last one cut off by the clip end, counted at end of input), avg ROM 61°, form score 100 |
-| Seated forward fold stretch (6.4 s) | `-e rom` | hip angle down to 49-52°, i.e. a deep fold; no reps (it's a hold) |
-| Standing dowel shoulder mobility, 4K portrait (22.1 s) | `-e rom` | shoulder range 17° to 177° (left), 17° to 163° (right) |
-
-| Lunges | Shoulder press | Forward fold | Shoulder mobility |
-|---|---|---|---|
-| ![lunges](results/lunge_walking.gif) | ![press](results/shoulder_press_seated.gif) | ![fold](results/rom_forward_fold.gif) | ![mobility](results/rom_shoulder_mobility.gif) |
-
-Tuning learned from these clips:
-
-* From behind, a straight leg reads only ~160-168° in 3D, so the lunge start
-  threshold is 150° rather than the squat's 160°.
-* MediaPipe's 3D elbow angle reads ~100-110° at the rack and ~155-165° at a
-  full press lockout (front view), so the press uses rack < 118° and
-  lockout > 150° instead of the spec's 95° / 165°.
-* A rep that has reached full depth when the video ends is still counted.
-
-Reproduce, e.g.: `python main.py -e press -s press.mp4 -o out.mp4 --summary-json out.json`.
-
-## Tips for good results
-
-* Stand **side-on** to the camera for most checks. Knee valgus needs a
-  **front view**, since knees caving in can't be seen from the side.
-* Keep your whole body (or at least the tracked arm, hip and leg) in frame,
-  with decent lighting.
-* If tracking is shaky, try `--model heavy`. If it's slow, try `--model lite`.
-* Thresholds live at the top of each exercise class in `fitspot/exercises.py`
-  (`thresholds = (up, descend, bottom, ascend, partial_max)`); tune them to
-  your range of motion.
+More detail in each folder's README: [web](web/README.md) · [android](android/README.md) · [python](python/README.md).
 
 ## Tests
 
-```bash
-pip install pytest
-python -m pytest -q tests
-```
+| Suite | Command | What it covers |
+|---|---|---|
+| Web | `cd web && npm test` | 59 tests: angle maths, rep FSM, fault engine, set metrics, auto-detect on real-clip landmark fixtures, plans, progress and streak maths |
+| Android | `cd android && ./gradlew :engine:test` | 30 tests: the same engine, auto-detect and plans logic in Kotlin |
+| Python | `cd python && python -m pytest -q` | 29 tests: engine on synthetic skeletons, plus the REST API |
 
-The tests feed synthetic skeletons through the angle maths, One-Euro filter,
-rep state machine, fault debouncing, every exercise's form rules, the set
-summary and the voice throttle, so they need no camera. `tests/test_server.py`
-covers the API (upload, status, stats, samples, delete, input validation) with
-a stand-in analyzer, so it runs without MediaPipe too.
+All three run on GitHub Actions for every push and pull request.
 
-## Adding an exercise
+## Roadmap
 
-Subclass `Exercise` in `fitspot/exercises.py`: set `joints` (the three joints
-whose middle angle drives the rep), `thresholds`, `decreasing` (False if the
-angle grows into the rep), `partial_fault`, and implement `check_form()`
-returning `Fault` objects (use `graded()` to get amber/red levels). Register it
-in `EXERCISES`.
+- Live-camera inference in a Web Worker (video analysis already uses one)
+- More real footage for push-ups and curls to tune thresholds further
+- Export of annotated videos from the apps
+- A learned exercise classifier once there is enough labelled data (an INT8 EfficientNetB3 experiment exists on a branch but was trained on too little data to ship)
 
-## Roadmap (rest of the FormPulse spec)
+## License
 
-* Live in-browser and on-phone coaching: `@mediapipe/tasks-vision` (WASM/WebGL)
-  or on-device pose, canvas overlay and spoken cues, porting the logic in
-  `fitspot/exercises.py`. Today the web and phone apps analyse uploaded videos.
-* Accounts and PostgreSQL persistence: the API stores analyses as files under
-  `FORMPULSE_DATA`; the summary JSON already matches the `exercise_sets` and
-  `form_events` tables.
-* Benchmark against YOLO11-Pose on recorded footage.
-
-## Troubleshooting
-
-* `Could not open video source '0'`: try `-s 1`, or close other apps using the camera.
-  On macOS, give your terminal camera permission in System Settings > Privacy.
-* `libEGL.so.1: cannot open shared object file` (Linux servers/containers):
-  `sudo apt-get install libegl1 libgles2`.
-* "Move so your whole body side is visible": the tracked joints are low
-  confidence; step back or improve lighting.
+[MIT](LICENSE)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import type { ExerciseId } from "@/lib/exercises";
+import type { ExerciseChoice } from "@/lib/telemetry";
 import { loadHistory, saveRecord, type SetRecord } from "@/lib/history";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "@/lib/settings";
 import { loadProfile, pushSet, saveProfile, syncHistory, type Profile } from "@/lib/cloud";
@@ -13,34 +13,50 @@ import Live from "./views/Live";
 import Review from "./views/Review";
 import VideoCheck from "./views/VideoCheck";
 import History from "./views/History";
+import Progress from "./views/Progress";
 import SettingsView from "./views/SettingsView";
 import Account from "./views/Account";
+import Plans, { PlanEditor } from "./views/Plans";
+import Workout from "./views/Workout";
 
 export type Route =
   | { name: "home" }
-  | { name: "live"; exercise?: ExerciseId }
+  | { name: "live"; exercise?: ExerciseChoice }
   | { name: "upload" }
   | { name: "history" }
+  | { name: "progress" }
   | { name: "settings" }
   | { name: "account" }
-  | { name: "summary"; id: string };
+  | { name: "summary"; id: string }
+  | { name: "plans" }
+  | { name: "plan-edit"; id?: string }
+  | { name: "workout"; planId: string };
 
-const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge"];
+const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge", "auto"];
 
 export function parseHash(hash: string): Route {
-  const [name, arg] = hash.replace(/^#\/?/, "").split("/");
+  const [name, arg, arg2] = hash.replace(/^#\/?/, "").split("/");
   switch (name) {
+    case "plans":
+    case "workouts":
+      if (arg === "new") return { name: "plan-edit" };
+      if (arg === "edit" && arg2) return { name: "plan-edit", id: decodeURIComponent(arg2) };
+      return { name: "plans" };
+    case "workout":
+      return arg ? { name: "workout", planId: decodeURIComponent(arg) } : { name: "plans" };
     case "live":
     case "session":
     case "train":
-      return { name: "live", exercise: EXERCISE_IDS.includes(arg) ? (arg as ExerciseId) : undefined };
+      return { name: "live", exercise: EXERCISE_IDS.includes(arg) ? (arg as ExerciseChoice) : undefined };
     case "upload":
     case "analyze":
       return { name: "upload" };
     case "history":
+      return { name: "history" };
     case "dashboard":
     case "progress":
-      return { name: "history" };
+    case "stats":
+      return { name: "progress" };
     case "settings":
       return { name: "settings" };
     case "account":
@@ -54,7 +70,7 @@ export function parseHash(hash: string): Route {
 }
 
 export const href = (r: Route) =>
-  r.name === "home" ? "#/" : r.name === "live" ? `#/live${r.exercise ? "/" + r.exercise : ""}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
+  r.name === "plan-edit" ? (r.id ? `#/plans/edit/${r.id}` : "#/plans/new") : r.name === "workout" ? `#/workout/${r.planId}` : r.name === "home" ? "#/" : r.name === "live" ? `#/live${r.exercise ? "/" + r.exercise : ""}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
 
 export function go(r: Route) {
   window.location.hash = href(r);
@@ -62,7 +78,9 @@ export function go(r: Route) {
 
 export const NAV = [
   { label: "Live", href: "#/live" },
+  { label: "Plans", href: "#/plans" },
   { label: "Upload", href: "#/upload" },
+  { label: "Progress", href: "#/progress" },
   { label: "History", href: "#/history" },
   { label: "Settings", href: "#/settings" },
 ];
@@ -96,6 +114,7 @@ export default function App() {
   // Accounts: restore the session, then merge this browser's history with the cloud.
   useEffect(() => {
     const db = supabase();
+    if (/[?&#]error(_description)?=/.test(window.location.search + window.location.hash)) setRoute({ name: "account" });
     let fromEmailLink = /[?&](code|token_hash)=/.test(window.location.search);
     const onUser = async (u: User | null) => {
       if (u && fromEmailLink) {
@@ -144,8 +163,8 @@ export default function App() {
       saveSettings(next);
       const u = userRef.current;
       if (u) {
-        const { voice, view, theme } = next;
-        saveProfile(u, { settings: { voice, view, theme } }).catch(() => undefined);
+        const { voice, view, theme, goals } = next;
+        saveProfile(u, { settings: { voice, view, theme, goals } }).catch(() => undefined);
       }
       return next;
     });
@@ -184,6 +203,20 @@ export default function App() {
     );
   }
 
+  if (route.name === "workout") {
+    return (
+      <Workout
+        key={route.planId}
+        planId={route.planId}
+        settings={settings}
+        user={user}
+        onSettings={updateSettings}
+        onSaveSet={save}
+        onExit={() => go({ name: "plans" })}
+      />
+    );
+  }
+
   if (route.name === "summary") {
     const rec = pending?.id === route.id ? pending : history.find((r) => r.id === route.id) ?? null;
     const saved = rec ? history.some((r) => r.id === rec.id) : false;
@@ -216,6 +249,18 @@ export default function App() {
     case "history":
       active = "History";
       body = <History history={history} signedIn={!!user} sync={sync} />;
+      break;
+    case "progress":
+      active = "Progress";
+      body = <Progress history={history} signedIn={!!user} sync={sync} goals={settings.goals} onGoals={(goals) => updateSettings({ goals })} />;
+      break;
+    case "plans":
+      active = "Plans";
+      body = <Plans user={user} />;
+      break;
+    case "plan-edit":
+      active = "Plans";
+      body = <PlanEditor key={route.id ?? "new"} planId={route.id} user={user} />;
       break;
     case "settings":
       active = "Settings";

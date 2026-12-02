@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createSquatDemo, SAMPLE_FAULTS, SAMPLE_REPS, squatPose } from "@/lib/demo";
 import type { OverlayPoint, OverlayState } from "@/lib/fpOverlay";
-import { EXERCISE_CARD, EXERCISE_ORDER, type TelemetrySnapshot } from "@/lib/telemetry";
-import type { ExerciseId } from "@/lib/exercises";
+import { AUTO_CARD, EXERCISE_CARD, EXERCISE_ORDER, type ExerciseChoice, type TelemetrySnapshot } from "@/lib/telemetry";
 import { ActionButton, ClipTile, ExerciseSelectorCard, IDLE_TELEMETRY, LiveWorkoutHud, SetSummary, UploadZone, VideoTimelineScrubber } from "../fp";
 
 const CLIPS = [
@@ -17,7 +16,7 @@ const CLIPS = [
 const DEMO_LABELS = { TORSO_LEAN: { title: "Torso lean > 45°", cue: "Brace core and keep chest proud out of the hole" } };
 
 export default function Home() {
-  const [pick, setPick] = useState<ExerciseId>("squat");
+  const [pick, setPick] = useState<ExerciseChoice>("auto");
   const [scrub, setScrub] = useState(22);
   return (
     <main>
@@ -44,6 +43,7 @@ export default function Home() {
             <span>Target · View</span>
           </div>
           <div className="picker">
+            <ExerciseSelectorCard name={AUTO_CARD.name} jointLabel={AUTO_CARD.joint} targetBadge={AUTO_CARD.target} recommendedView={AUTO_CARD.view} selected={pick === "auto"} onSelect={() => setPick("auto")} />
             {EXERCISE_ORDER.map((id) => {
               const c = EXERCISE_CARD[id];
               return (
