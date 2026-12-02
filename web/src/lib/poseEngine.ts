@@ -24,8 +24,8 @@ export interface PoseFrame {
 
 export class PoseEngine {
   private lastTs = -1;
-  private fPts = new OneEuroFilter(1.5, 0.05); // pixel space, same settings as the Python engine
-  private fWorld = new OneEuroFilter(1.5, 0.05 * 100); // world units are metres
+  protected fPts = new OneEuroFilter(1.5, 0.05); // pixel space, same settings as the Python engine
+  protected fWorld = new OneEuroFilter(1.5, 0.05 * 100); // world units are metres
   delegate: "GPU" | "CPU" = "GPU";
 
   private constructor(private landmarker: PoseLandmarker) {}
@@ -53,29 +53,21 @@ export class PoseEngine {
 
   /** Run on the current video frame. tMs must increase; it is clamped if not. */
   process(video: HTMLVideoElement, tMs: number): PoseFrame | null {
+    const ts = this.nextTs(tMs);
+    const result = this.landmarker.detectForVideo(video, ts);
+    return smoothFrame(this, result.landmarks?.[0], result.worldLandmarks?.[0], video.videoWidth, video.videoHeight, ts);
+  }
+
+  /** Monotonic integer timestamp for MediaPipe's VIDEO mode. */
+  nextTs(tMs: number): number {
     const ts = Math.max(Math.round(tMs), this.lastTs + 1);
     this.lastTs = ts;
-    const result = this.landmarker.detectForVideo(video, ts);
-    const lms = result.landmarks?.[0];
-    if (!lms?.length) {
-      this.fPts.reset();
-      this.fWorld.reset();
-      return null;
-    }
-    const w = video.videoWidth || 1;
-    const h = video.videoHeight || 1;
-    const t = ts / 1000;
-    const flat = this.fPts.filter(lms.flatMap((l) => [l.x * w, l.y * h]), t);
-    const points: Vec[] = lms.map((_, i) => [flat[2 * i], flat[2 * i + 1]]);
-    const norm: Vec[] = points.map(([x, y]) => [x / w, y / h]);
-    const visibility = lms.map((l) => l.visibility ?? 1);
-    let world: Vec[] | null = null;
-    const wl = result.worldLandmarks?.[0];
-    if (wl?.length) {
-      const flatW = this.fWorld.filter(wl.flatMap((l) => [l.x, l.y, l.z]), t);
-      world = wl.map((_, i) => [flatW[3 * i], flatW[3 * i + 1], flatW[3 * i + 2]]);
-    }
-    return { pose: new Pose(points, visibility, world), norm, visibility };
+    return ts;
+  }
+
+  /** @internal filters shared with the worker-backed engine. */
+  get filters() {
+    return { pts: this.fPts, world: this.fWorld };
   }
 
   /** Call when switching sources so timestamps and filters start fresh. */
@@ -87,4 +79,41 @@ export class PoseEngine {
   close() {
     this.landmarker.close();
   }
+}
+
+export interface RawLandmark {
+  x: number;
+  y: number;
+  z?: number;
+  visibility?: number;
+}
+
+/** Landmarks from MediaPipe (any thread) → smoothed PoseFrame. Resets the filters when no pose is found. */
+export function smoothFrame(
+  src: { filters: { pts: OneEuroFilter; world: OneEuroFilter } },
+  lms: RawLandmark[] | undefined,
+  wl: RawLandmark[] | undefined,
+  videoW: number,
+  videoH: number,
+  ts: number,
+): PoseFrame | null {
+  const { pts: fPts, world: fWorld } = src.filters;
+  if (!lms?.length) {
+    fPts.reset();
+    fWorld.reset();
+    return null;
+  }
+  const w = videoW || 1;
+  const h = videoH || 1;
+  const t = ts / 1000;
+  const flat = fPts.filter(lms.flatMap((l) => [l.x * w, l.y * h]), t);
+  const points: Vec[] = lms.map((_, i) => [flat[2 * i], flat[2 * i + 1]]);
+  const norm: Vec[] = points.map(([x, y]) => [x / w, y / h]);
+  const visibility = lms.map((l) => l.visibility ?? 1);
+  let world: Vec[] | null = null;
+  if (wl?.length) {
+    const flatW = fWorld.filter(wl.flatMap((l) => [l.x, l.y, l.z ?? 0]), t);
+    world = wl.map((_, i) => [flatW[3 * i], flatW[3 * i + 1], flatW[3 * i + 2]]);
+  }
+  return { pose: new Pose(points, visibility, world), norm, visibility };
 }

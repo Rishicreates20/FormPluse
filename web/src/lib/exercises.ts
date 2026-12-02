@@ -264,6 +264,17 @@ export abstract class Exercise {
     return bestScore >= TRACK_VISIBILITY ? [best, bestScore] : [null, bestScore];
   }
 
+  /** Median of the last `medianWindow` angles: drops single-frame spikes before the rep FSM. */
+  protected medianWindow = 1;
+  protected recent: number[] = [];
+  protected filterAngle(angle: number): number {
+    if (this.medianWindow <= 1 || Number.isNaN(angle)) return angle;
+    this.recent.push(angle);
+    if (this.recent.length > this.medianWindow) this.recent.shift();
+    const sorted = [...this.recent].sort((a, b) => a - b);
+    return sorted[sorted.length >> 1];
+  }
+
   angleFor(pose: Pose, side: Side): number {
     const src = this.use3d && pose.world ? pose.world : pose.points;
     const [a, b, c] = this.joints.map((n) => src[SIDES[side][n]]);
@@ -285,6 +296,7 @@ export abstract class Exercise {
     };
     const [side, score] = pose ? this.pickSide(pose) : [null, 0];
     if (!pose || !side) {
+      this.recent = [];
       res.visible = false;
       res.message = "Move so your whole body side is visible";
       res.messageSeverity = "WARNING";
@@ -295,7 +307,7 @@ export abstract class Exercise {
       (Object.keys(SIDES[side]) as JointName[]).map((n) => [n, pose.xy(SIDES[side][n])]),
     ) as Joints;
 
-    const angle = this.angleFor(pose, side);
+    const angle = this.filterAngle(this.angleFor(pose, side));
     const event = counter.update(angle, tMs, score >= START_VISIBILITY);
     const phase = counter.state;
     const inRep = phase === "DESCENDING" || phase === "BOTTOM" || phase === "ASCENDING";
@@ -505,6 +517,18 @@ export class ShoulderPress extends Exercise {
   }
 }
 
+const FRONTAL_FLEX_GAIN = 1.2;
+
+/** Front or back view: the shoulders look wide next to the torso's length. */
+function facingCamera(pose: Pose): boolean {
+  const L = SIDES.left, R = SIDES.right;
+  if (!pose.visible([L.shoulder, R.shoulder, L.hip, R.hip])) return false;
+  const [ls, rs, lh, rh] = [L.shoulder, R.shoulder, L.hip, R.hip].map((i) => pose.xy(i));
+  const midS: Vec = [(ls[0] + rs[0]) / 2, (ls[1] + rs[1]) / 2];
+  const midH: Vec = [(lh[0] + rh[0]) / 2, (lh[1] + rh[1]) / 2];
+  return Math.abs(ls[0] - rs[0]) > 0.5 * (dist(midS, midH) || 1);
+}
+
 /**
  * Lunges (static or walking), either leg leading. The rep angle is the smaller
  * knee angle. A straight leg reads ~160-170 deg in 3D, hence the lower start.
@@ -517,6 +541,18 @@ export class Lunge extends Exercise {
   readonly thresholds: Thresholds = [150, 140, 115, 130, 130];
   readonly partialFault: Fault = { code: "SHALLOW_DEPTH", message: "Shallow lunge: drop your back knee lower", severity: "CRITICAL" };
   readonly startMsg = "Stand tall, feet under hips";
+  protected medianWindow = 3;
+
+  /**
+   * Filmed from the front or behind, knee flexion points along the camera axis and
+   * the 3D estimate reads it shallow (deep lunges come out ~110-125 deg). Scale the
+   * flexion back up in that view so the same depth thresholds hold from any angle.
+   */
+  angleFor(pose: Pose, side: Side): number {
+    const a = super.angleFor(pose, side);
+    if (!this.use3d || !pose.world || !facingCamera(pose)) return a;
+    return 180 - (180 - a) * FRONTAL_FLEX_GAIN;
+  }
 
   protected pickSide(pose: Pose): [Side | null, number] {
     const legs: JointName[] = ["hip", "knee", "ankle"];
