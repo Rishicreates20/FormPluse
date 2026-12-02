@@ -152,4 +152,35 @@ export async function saveProfile(user: User, patch: Partial<Pick<Profile, "disp
 
 export type AuthState = { session: Session | null; ready: boolean };
 
+/**
+ * A failed Google or email-link sign-in comes back as ?error_description=...
+ * Read it once (and tidy the address bar) so the sign-in page can show it.
+ */
+let redirectError: string | null | undefined;
+export function takeAuthRedirectError(): string | null {
+  if (redirectError === undefined) {
+    redirectError = null;
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search);
+      const h = window.location.hash.startsWith("#error") ? new URLSearchParams(window.location.hash.slice(1)) : null;
+      const raw = q.get("error_description") ?? q.get("error") ?? h?.get("error_description") ?? h?.get("error") ?? null;
+      if (raw) {
+        redirectError = friendlyAuthError(raw);
+        window.history.replaceState(null, "", "/#/account");
+      }
+    }
+  }
+  const e = redirectError;
+  redirectError = null;
+  return e;
+}
+
+export function friendlyAuthError(raw: string): string {
+  if (/provider is not enabled|unsupported provider/i.test(raw)) return "Google sign-in isn't switched on yet · Use email for now";
+  if (/access_denied|cancel/i.test(raw)) return "Sign-in was cancelled";
+  if (/expired|invalid/i.test(raw)) return "That link has expired · Request a new one";
+  if (/flow state|code verifier/i.test(raw)) return "Open the link in the browser you requested it from";
+  return raw;
+}
+
 export const siteUrl = () => (typeof window === "undefined" ? undefined : window.location.origin + "/");
