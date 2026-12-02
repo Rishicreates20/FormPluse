@@ -1,6 +1,6 @@
 /**
- * Workout history kept in this browser only (localStorage). There is no
- * account or backend yet, so nothing leaves the device.
+ * Workout history kept in this browser (localStorage). When signed in, sets
+ * are also stored in the account's cloud history (see cloud.ts).
  */
 import type { ExerciseId, SetSummary } from "./exercises";
 
@@ -20,6 +20,10 @@ export interface SetRecord {
   view?: "side" | "front";
   summary: SetSummary;
   miscounts: MiscountReport[];
+  /** Set number within the session (live sets). */
+  setNumber?: number;
+  /** True once this set is stored in the signed-in account. */
+  synced?: boolean;
   /** Start/end of each counted rep (ms into the set or video), for timelines. */
   timeline?: { startMs: number; endMs: number; valid: boolean; faults: string[] }[];
 }
@@ -47,6 +51,10 @@ function store(list: SetRecord[]) {
 export function saveRecord(rec: SetRecord) {
   const list = loadHistory().filter((r) => r.id !== rec.id);
   store([rec, ...list]);
+}
+
+export function replaceHistory(list: SetRecord[]) {
+  store(list);
 }
 
 export function clearHistory() {

@@ -1,95 +1,113 @@
 "use client";
+/* History: totals, a 30-day form-score strip and every saved set, newest first. */
+import type { SyncState } from "../App";
+import { dailyScores, since, totals, type SetRecord } from "@/lib/history";
+import { EXERCISE_CARD, formatTime, pad2 } from "@/lib/telemetry";
+import { ActionButton, MetricTile, StatusPill } from "../fp";
 
-import { useState } from "react";
-import { EXERCISES, type ExerciseId } from "@/lib/exercises";
-import { dailyScores, since, type SetRecord } from "@/lib/history";
-import { dayLabel, scoreTone } from "@/lib/ui";
-import { href } from "../App";
-import { Chevron, Film } from "../icons";
-import { Btn, Card, Empty, LineChart } from "../ui";
-
-export default function History({ history }: { history: SetRecord[] }) {
-  const [filter, setFilter] = useState<ExerciseId | "all">("all");
-  const list = filter === "all" ? history : history.filter((r) => r.exercise === filter);
-  const days = dailyScores(since(list, 30), 30);
-  const scored = days.filter((d) => d.score != null);
-  const delta = scored.length >= 2 ? Math.round(scored[scored.length - 1].score! - scored[0].score!) : null;
-
-  const groups: { label: string; items: SetRecord[] }[] = [];
-  for (const r of list) {
-    const label = dayLabel(r.createdAt);
-    const g = groups.at(-1);
-    if (g?.label === label) g.items.push(r);
-    else groups.push({ label, items: [r] });
-  }
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5">
-      <h1 className="font-display text-3xl font-semibold">History</h1>
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-        {[{ id: "all" as const, label: "All" }, ...EXERCISES.map((e) => ({ id: e.id, label: e.label }))].map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setFilter(c.id)}
-            aria-pressed={filter === c.id}
-            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium ${filter === c.id ? "bg-accent text-on-accent" : "bg-surface text-fg-2 ring-1 ring-line-soft"}`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-
-      {list.length === 0 ? (
-        <Empty
-          title="No sets yet"
-          text="Finish a live set or analyze a video and it shows up here. History stays on this device."
-          action={<a href="#/train"><Btn>Start a set</Btn></a>}
-        />
-      ) : (
-        <>
-          <Card className="p-5">
-            <div className="flex items-baseline justify-between">
-              <h2 className="font-semibold">Form score, last 30 days</h2>
-              {delta != null && <span className={`text-sm font-semibold ${delta >= 0 ? "text-accent-text" : "text-fault-text"}`}>{delta >= 0 ? `+${delta}` : delta}</span>}
-            </div>
-            <div className="mt-3 h-28">
-              <LineChart points={days.map((d) => d.score)} height={112} />
-            </div>
-          </Card>
-
-          {groups.map((g) => (
-            <section key={g.label} className="flex flex-col gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">{g.label}</h3>
-              {g.items.map((r) => (
-                <SetRow key={r.id} r={r} />
-              ))}
-            </section>
-          ))}
-        </>
-      )}
-    </div>
-  );
+function dayHead(ts: number, now = Date.now()) {
+  const d = new Date(ts);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(new Date(now)) - start(d)) / 86400000);
+  if (diff === 0) return "TODAY";
+  if (diff === 1) return "YESTERDAY";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }).toUpperCase();
 }
 
-export function SetRow({ r }: { r: SetRecord }) {
-  const s = r.summary;
-  const label = EXERCISES.find((e) => e.id === r.exercise)?.label ?? r.exercise;
-  const faults = s.form_events.length;
+export default function History({ history, signedIn, sync }: { history: SetRecord[]; signedIn: boolean; sync: SyncState }) {
+  const week = totals(since(history, 7));
+  const days = dailyScores(history, 30);
+  const groups: { day: string; items: SetRecord[] }[] = [];
+  for (const r of history) {
+    const d = dayHead(r.createdAt);
+    if (groups[groups.length - 1]?.day !== d) groups.push({ day: d, items: [] });
+    groups[groups.length - 1].items.push(r);
+  }
+  const syncPill = !signedIn
+    ? <a href="#/account" style={{ textDecoration: "none" }}><StatusPill label="THIS DEVICE" monoValue="SIGN IN TO SYNC" dotColor="neutral" /></a>
+    : sync === "syncing"
+      ? <StatusPill label="CLOUD" monoValue="SYNCING" dotColor="warn" />
+      : sync === "error"
+        ? <StatusPill label="CLOUD" monoValue="OFFLINE" dotColor="warn" />
+        : <StatusPill label="CLOUD" monoValue="SYNCED" />;
+
   return (
-    <a href={href({ name: "summary", id: r.id })} className="flex items-center gap-4 rounded-2xl border border-line-soft bg-surface p-3 pr-4 transition hover:border-line">
-      <span className={`font-display grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-sel text-lg font-semibold ${scoreTone(s.form_score)}`}>
-        {s.form_score == null ? "–" : Math.round(s.form_score)}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 font-semibold">
-          {label}
-          {r.source === "file" && <Film size={14} className="text-muted" />}
-        </span>
-        <span className="block truncate text-sm text-muted">
-          {s.valid_reps} valid · {s.partial_reps} partial · {faults} {faults === 1 ? "fault" : "faults"}
-        </span>
-      </span>
-      <Chevron size={18} className="text-muted" />
-    </a>
+    <main className="fp-wrap page">
+      <div className="page-head">
+        <div>
+          <div className="section-header fp-secondary">{`${history.length} sets`}</div>
+          <h1 className="title">History</h1>
+        </div>
+        {syncPill}
+      </div>
+
+      {history.length === 0 ? (
+        <div className="stack" style={{ maxWidth: 512 }}>
+          <div className="fp-note data">No sets saved yet · Live sets and video checks land here once saved.</div>
+          <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
+            <ActionButton href="#/live">Start Set</ActionButton>
+            <ActionButton variant="secondary" href="#/upload">Upload Video</ActionButton>
+          </div>
+        </div>
+      ) : (
+        <div className="stack" style={{ gap: "var(--space-6)" }}>
+          <section className="stack">
+            <div className="section-header fp-secondary">Last 7 days</div>
+            <div className="grid-4">
+              <MetricTile surface="solid" label="Sets" value={pad2(week.sets)} />
+              <MetricTile surface="solid" label="Valid reps" value={pad2(week.valid)} sublabel={week.partial ? <span className="fp-warn">{week.partial} partial</span> : "0 partial"} />
+              <MetricTile surface="solid" label="Form score" value={week.avgScore == null ? "--" : Math.round(week.avgScore)} tone={week.avgScore != null ? "valid" : "muted"} />
+              <MetricTile surface="solid" label="Under tension" value={formatTime(week.tutS)} />
+            </div>
+            <div className="fp-card" style={{ padding: "var(--space-4)" }}>
+              <div className="fp-strip-head micro">
+                <span>FORM SCORE · 30 DAYS</span>
+                <span>{days.filter((d) => d.sets).length} ACTIVE DAYS</span>
+              </div>
+              <div className="trend" role="img" aria-label="Average form score per day, last 30 days">
+                {days.map((d) => (
+                  <span key={d.day} className={d.score != null ? "on" : undefined} style={{ height: d.score != null ? `${Math.max(8, d.score)}%` : undefined }} title={d.score != null ? `${new Date(d.day).toLocaleDateString()} · ${Math.round(d.score)}` : undefined} />
+                ))}
+              </div>
+              <div className="trend-foot tick">
+                <span>-30D</span>
+                <span>TODAY</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="stack">
+            {groups.map((g) => (
+              <div key={g.day}>
+                <div className="hist-day section-header">{g.day}</div>
+                <div className="hist-list">
+                  {g.items.map((r) => {
+                    const s = r.summary;
+                    return (
+                      <a key={r.id} className="hist-row" href={`#/summary/${r.id}`}>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="hist-name label">{EXERCISE_CARD[r.exercise].name}</div>
+                          <div className="hist-sub micro">
+                            {r.source === "file" ? `VIDEO · ${r.fileName ?? "CLIP"}` : `SET ${r.setNumber ?? 1}`} · {formatTime(r.durationS)} · {new Date(r.createdAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                            {signedIn && !r.synced ? " · NOT SYNCED" : ""}
+                          </div>
+                        </div>
+                        <div className="hist-reps micro">
+                          <span className="fp-badge fp-badge-fill">{pad2(s.valid_reps)} VALID</span>
+                          {s.partial_reps > 0 && <span className="fp-badge fp-badge-warn">{pad2(s.partial_reps)} PARTIAL</span>}
+                        </div>
+                        <div className="metric" style={{ minWidth: 40, textAlign: "right" }}>
+                          <span className={s.form_score == null ? "fp-muted" : "fp-primary"}>{s.form_score == null ? "--" : Math.round(s.form_score)}</span>
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+    </main>
   );
 }

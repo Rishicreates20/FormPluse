@@ -1,59 +1,83 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import type { ExerciseId } from "@/lib/exercises";
 import { loadHistory, saveRecord, type SetRecord } from "@/lib/history";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "@/lib/settings";
-import { Bars, Calendar, Film, Gear, Grid, Pulse } from "./icons";
-import { Logo } from "./ui";
-import Onboarding from "./views/Onboarding";
-import Train from "./views/Train";
-import LiveSession from "./views/LiveSession";
-import Summary from "./views/Summary";
+import { loadProfile, pushSet, saveProfile, syncHistory, type Profile } from "@/lib/cloud";
+import { supabase } from "@/lib/supabase";
+import { AppBar, StatusPill, Wordmark } from "./fp";
+import Home from "./views/Home";
+import Live from "./views/Live";
+import Review from "./views/Review";
+import VideoCheck from "./views/VideoCheck";
 import History from "./views/History";
-import Dashboard from "./views/Dashboard";
-import Analyze from "./views/Analyze";
 import SettingsView from "./views/SettingsView";
+import Account from "./views/Account";
 
 export type Route =
-  | { name: "welcome" }
-  | { name: "train" }
-  | { name: "dashboard" }
+  | { name: "home" }
+  | { name: "live"; exercise?: ExerciseId }
+  | { name: "upload" }
   | { name: "history" }
-  | { name: "analyze" }
   | { name: "settings" }
-  | { name: "session"; exercise: ExerciseId }
+  | { name: "account" }
   | { name: "summary"; id: string };
 
-export function parseHash(hash: string): Route | null {
+const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge"];
+
+export function parseHash(hash: string): Route {
   const [name, arg] = hash.replace(/^#\/?/, "").split("/");
   switch (name) {
-    case "welcome": case "train": case "dashboard": case "history": case "analyze": case "settings":
-      return { name } as Route;
-    case "progress":
-      return { name: "dashboard" };
+    case "live":
     case "session":
-      return arg ? { name: "session", exercise: arg as ExerciseId } : { name: "train" };
+    case "train":
+      return { name: "live", exercise: EXERCISE_IDS.includes(arg) ? (arg as ExerciseId) : undefined };
+    case "upload":
+    case "analyze":
+      return { name: "upload" };
+    case "history":
+    case "dashboard":
+    case "progress":
+      return { name: "history" };
+    case "settings":
+      return { name: "settings" };
+    case "account":
+    case "signin":
+      return { name: "account" };
     case "summary":
       return arg ? { name: "summary", id: arg } : { name: "history" };
     default:
-      return null;
+      return { name: "home" };
   }
 }
 
 export const href = (r: Route) =>
-  r.name === "session" ? `#/session/${r.exercise}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
+  r.name === "home" ? "#/" : r.name === "live" ? `#/live${r.exercise ? "/" + r.exercise : ""}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
 
 export function go(r: Route) {
   window.location.hash = href(r);
 }
+
+export const NAV = [
+  { label: "Live", href: "#/live" },
+  { label: "Upload", href: "#/upload" },
+  { label: "History", href: "#/history" },
+  { label: "Settings", href: "#/settings" },
+];
+
+export type SyncState = "off" | "syncing" | "synced" | "error";
 
 export default function App() {
   const [route, setRoute] = useState<Route | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<SetRecord[]>([]);
   const [pending, setPending] = useState<SetRecord | null>(null);
-  const [exercise, setExercise] = useState<ExerciseId>("squat");
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [sync, setSync] = useState<SyncState>("off");
+  const userRef = useRef<User | null>(null);
 
   useEffect(() => {
     const s = loadSettings();
@@ -61,14 +85,7 @@ export default function App() {
     document.documentElement.dataset.theme = s.theme;
     setHistory(loadHistory());
     const onHash = () => {
-      const r = parseHash(window.location.hash);
-      if (r) setRoute(r);
-      else {
-        const wide = window.matchMedia("(min-width: 1024px)").matches;
-        const first: Route = !s.onboarded ? { name: "welcome" } : wide ? { name: "dashboard" } : { name: "train" };
-        window.history.replaceState(null, "", href(first));
-        setRoute(first);
-      }
+      setRoute(parseHash(window.location.hash));
       window.scrollTo(0, 0);
     };
     onHash();
@@ -76,41 +93,89 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // Accounts: restore the session, then merge this browser's history with the cloud.
+  useEffect(() => {
+    const db = supabase();
+    let fromEmailLink = /[?&](code|token_hash)=/.test(window.location.search);
+    const onUser = async (u: User | null) => {
+      if (u && fromEmailLink) {
+        fromEmailLink = false;
+        window.history.replaceState(null, "", "/#/account");
+        setRoute({ name: "account" });
+      }
+      const prev = userRef.current;
+      userRef.current = u;
+      setUser(u);
+      if (!u) {
+        setProfile(null);
+        setSync("off");
+        return;
+      }
+      if (prev?.id === u.id) return;
+      setSync("syncing");
+      try {
+        setHistory(await syncHistory(u));
+        const p = await loadProfile(u);
+        setProfile(p);
+        if (p?.settings && Object.keys(p.settings).length) {
+          setSettings((cur) => {
+            const next = { ...cur, ...p.settings, onboarded: true };
+            saveSettings(next);
+            return next;
+          });
+        }
+        setSync("synced");
+      } catch (e) {
+        console.warn("FormPulse: sync failed", e);
+        setSync("error");
+      }
+    };
+    db.auth.getSession().then(({ data }) => onUser(data.session?.user ?? null));
+    const { data: sub } = db.auth.onAuthStateChange((_evt, session) => {
+      // Defer: supabase-js warns against awaiting its calls inside this callback.
+      setTimeout(() => onUser(session?.user ?? null), 0);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
       saveSettings(next);
+      const u = userRef.current;
+      if (u) {
+        const { voice, view, theme } = next;
+        saveProfile(u, { settings: { voice, view, theme } }).catch(() => undefined);
+      }
       return next;
     });
   }, []);
 
-  const save = useCallback((rec: SetRecord) => {
+  const save = useCallback(async (rec: SetRecord) => {
     saveRecord(rec);
     setHistory(loadHistory());
+    const u = userRef.current;
+    if (u) {
+      setSync("syncing");
+      const ok = await pushSet(rec, u);
+      if (ok) saveRecord({ ...rec, synced: true });
+      setHistory(loadHistory());
+      setSync(ok ? "synced" : "error");
+    }
   }, []);
 
-  if (!route) return <div className="min-h-dvh bg-bg" />;
+  if (!route) return <div style={{ minHeight: "100dvh", background: "var(--bg-canvas)" }} />;
 
-  if (route.name === "welcome") {
+  if (route.name === "live") {
+    const today = Date.now() - 12 * 3600_000;
     return (
-      <Onboarding
-        onDone={(next) => {
-          updateSettings({ onboarded: true });
-          go(next === "analyze" ? { name: "analyze" } : { name: "train" });
-        }}
-      />
-    );
-  }
-
-  if (route.name === "session") {
-    return (
-      <LiveSession
-        key={route.exercise + (pending?.id ?? "")}
+      <Live
+        key={(route.exercise ?? "pick") + (pending?.id ?? "")}
         exercise={route.exercise}
         settings={settings}
-        setNumber={history.filter((r) => r.exercise === route.exercise && r.createdAt > Date.now() - 86400000 * 0.5).length + 1}
+        setNumberFor={(id) => history.filter((r) => r.exercise === id && r.source === "camera" && r.createdAt > today).length + 1}
         onSettings={updateSettings}
-        onExit={() => go({ name: "train" })}
+        onExit={() => go({ name: "home" })}
         onDone={(rec) => {
           setPending(rec);
           go({ name: "summary", id: rec.id });
@@ -119,119 +184,77 @@ export default function App() {
     );
   }
 
-  const rec = route.name === "summary" ? (pending?.id === route.id ? pending : history.find((r) => r.id === route.id) ?? null) : null;
-  const saved = rec ? history.some((r) => r.id === rec.id) : false;
+  if (route.name === "summary") {
+    const rec = pending?.id === route.id ? pending : history.find((r) => r.id === route.id) ?? null;
+    const saved = rec ? history.some((r) => r.id === rec.id) : false;
+    return (
+      <Review
+        record={rec}
+        saved={saved}
+        synced={!!(rec && history.find((r) => r.id === rec.id)?.synced)}
+        signedIn={!!user}
+        onSave={() => rec && save(rec)}
+        onNext={() => {
+          if (rec && !saved && rec.source === "camera") save(rec);
+          setPending(null);
+          go(rec?.source === "file" ? { name: "upload" } : { name: "live", exercise: rec?.exercise });
+        }}
+      />
+    );
+  }
 
   let body: React.ReactNode;
+  let active = "";
   switch (route.name) {
-    case "train":
-      body = <Train history={history} exercise={exercise} setExercise={setExercise} />;
+    case "home":
+      body = <Home />;
       break;
-    case "dashboard":
-      body = <Dashboard history={history} />;
+    case "upload":
+      active = "Upload";
+      body = <VideoCheck settings={settings} onSave={save} signedIn={!!user} />;
       break;
     case "history":
-      body = <History history={history} />;
-      break;
-    case "analyze":
-      body = <Analyze settings={settings} history={history} onSave={save} />;
+      active = "History";
+      body = <History history={history} signedIn={!!user} sync={sync} />;
       break;
     case "settings":
-      body = (
-        <SettingsView
-          settings={settings}
-          onChange={updateSettings}
-          onCleared={() => setHistory([])}
-          historyCount={history.length}
-        />
-      );
+      active = "Settings";
+      body = <SettingsView settings={settings} onChange={updateSettings} historyCount={history.length} user={user} onCleared={() => setHistory([])} />;
       break;
-    case "summary":
-      body = rec ? (
-        <Summary
-          record={rec}
-          saved={saved}
-          onSave={() => save(rec)}
-          onNext={() => {
-            if (!saved && rec.source === "camera") save(rec);
-            setPending(null);
-            go(rec.source === "camera" ? { name: "session", exercise: rec.exercise } : { name: "analyze" });
-          }}
-        />
-      ) : (
-        <p className="p-6 text-muted">That set isn&apos;t in your history on this device.</p>
-      );
+    case "account":
+      active = "Account";
+      body = <Account user={user} profile={profile} sync={sync} historyCount={history.length} onProfile={setProfile} />;
       break;
   }
 
-  return <Shell route={route}>{body}</Shell>;
-}
-
-// ---------------------------------------------------------------------------
-
-const SIDE_NAV: { route: Route; label: string; icon: typeof Grid; match: Route["name"][] }[] = [
-  { route: { name: "dashboard" }, label: "Dashboard", icon: Grid, match: ["dashboard"] },
-  { route: { name: "train" }, label: "Live session", icon: Pulse, match: ["train"] },
-  { route: { name: "history" }, label: "History", icon: Calendar, match: ["history", "summary"] },
-  { route: { name: "analyze" }, label: "Upload video", icon: Film, match: ["analyze"] },
-  { route: { name: "settings" }, label: "Settings", icon: Gear, match: ["settings"] },
-];
-
-const TAB_NAV: typeof SIDE_NAV = [
-  { route: { name: "train" }, label: "Train", icon: Pulse, match: ["train"] },
-  { route: { name: "history" }, label: "History", icon: Calendar, match: ["history", "summary"] },
-  { route: { name: "dashboard" }, label: "Progress", icon: Bars, match: ["dashboard"] },
-  { route: { name: "analyze" }, label: "Video", icon: Film, match: ["analyze"] },
-];
-
-function Shell({ route, children }: { route: Route; children: React.ReactNode }) {
+  const accountLabel = user ? (profile?.display_name || user.email?.split("@")[0] || "Account") : "Sign in";
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-line-soft bg-side px-4 py-6 lg:flex">
-        <a href="#/dashboard" className="mb-6 px-2">
-          <Logo />
-        </a>
-        {SIDE_NAV.map((n) => {
-          const active = n.match.includes(route.name);
-          return (
-            <a
-              key={n.label}
-              href={href(n.route)}
-              aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${
-                active ? "bg-sel font-semibold text-accent-text" : "text-fg-2 hover:bg-surface hover:text-fg"
-              }`}
-            >
-              <n.icon size={20} />
-              {n.label}
-            </a>
-          );
-        })}
-        <p className="mt-6 px-2 text-xs leading-relaxed text-muted">Pose estimation runs in your browser. No video is uploaded.</p>
-        <p className="mt-auto px-2 text-xs leading-relaxed text-muted">
-          FormPulse gives general fitness feedback and is not medical advice.
-        </p>
-      </aside>
-
-      <div className="flex min-h-dvh flex-col">
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">{children}</main>
-      </div>
-
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line-soft bg-side/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {TAB_NAV.map((n) => {
-          const active = n.match.includes(route.name);
-          return (
-            <a
-              key={n.label}
-              href={href(n.route)}
-              aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active ? "font-semibold text-accent-text" : "text-muted"}`}
-            >
-              <n.icon size={22} />
-              {n.label}
-            </a>
-          );
-        })}
+    <div className="fp-has-tabs">
+      <AppBar
+        active={active}
+        links={NAV}
+        ctaHref="#/live"
+        extra={
+          <a className="fp-appbar-account micro" href="#/account" aria-current={route.name === "account" ? "page" : undefined}>
+            {user ? <span className={`fp-dot ${sync === "error" ? "fp-dot-warn" : "fp-dot-valid"}`} aria-hidden="true" /> : null}
+            {accountLabel.length > 14 ? accountLabel.slice(0, 13) + "…" : accountLabel}
+          </a>
+        }
+      />
+      {body}
+      <footer className="fp-foot">
+        <div className="fp-wrap micro">
+          <Wordmark />
+          <span>MVP v1.0 · Squat · Push-up · Curl · Shoulder press · Lunge</span>
+          <StatusPill label="ON-DEVICE" monoValue="60 FPS" />
+        </div>
+      </footer>
+      <nav className="fp-tabs micro" aria-label="Primary">
+        {[{ label: "Home", href: "#/" }, ...NAV].map((l) => (
+          <a key={l.label} href={l.href} aria-current={l.label === active || (l.label === "Home" && route.name === "home") ? "page" : undefined}>
+            {l.label}
+          </a>
+        ))}
       </nav>
     </div>
   );
