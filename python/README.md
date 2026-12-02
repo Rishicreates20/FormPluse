@@ -1,6 +1,6 @@
-# FormPulse: AI Workout Rep Counter & Form Checker
+# FormPulse Python engine
 
-> **Browser app:** a Next.js version that runs entirely in the browser lives in [`web/`](web/README.md).
+> This is the reference engine the web and Android apps are ported from. For the project overview, see the [main README](../README.md). Run every command below from this `python/` folder.
 
 A real-time rep counter and biomechanical form checker built on pose
 estimation. It finds 33 body landmarks with **MediaPipe Pose** (pre-trained
@@ -14,7 +14,7 @@ breakdown. Works with a webcam or video files (`.mp4`, `.webm`).
 This is the Python implementation of the FormPulse engineering spec (MVP v1.0
 exercise scope). Everything runs locally; no video leaves your machine.
 
-![Skeleton overlay with angle arc, rep counter and feedback banner](docs/demo_frame.jpg)
+![Skeleton overlay with angle arc, rep counter and feedback banner](../docs/demo_frame.jpg)
 
 ## Exercises (MVP v1.0 + lunge)
 
@@ -97,7 +97,7 @@ Python 3.9 to 3.13.
 
 ```bash
 git clone https://github.com/Rishicreates20/FormPluse.git
-cd FormPluse
+cd FormPluse/python
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
@@ -143,7 +143,7 @@ Options:
 ## Web app, API and phone app
 
 The engine also runs behind a small REST API (`server/app.py`, FastAPI) that
-serves a browser UI (`web/`) and an Expo phone app (`mobile/`). Upload a
+serves a static browser UI (`../web/index.html`) and an Expo phone app (`../prototypes/expo-app/`, an early prototype superseded by the native Android app in `../android/`). Upload a
 workout video, the server counts reps and checks form with the same code as
 `main.py`, and you get the annotated video, the set summary, a dashboard and
 your history. Everything stays on the machine running the server.

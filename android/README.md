@@ -31,7 +31,7 @@ into `app/src/main/assets/` on the first build.
 
 | Module | What |
 |---|---|
-| `engine/` | Pure-Kotlin port of `fitspot/` (geometry, One-Euro filter, rep FSM, debounced fault engine, set metrics, ROM tracker). Thresholds must match `fitspot/exercises.py`. Tests port `tests/test_logic.py`. |
+| `engine/` | Pure-Kotlin port of `python/fitspot/` (geometry, One-Euro filter, rep FSM, debounced fault engine, set metrics, ROM tracker). Thresholds must match `python/fitspot/exercises.py`. Tests port `python/tests/test_logic.py`. |
 | `app/pose/` | MediaPipe Tasks Pose Landmarker (33 image + 33 world landmarks) with One-Euro smoothing; `VideoAnalyzer` runs saved videos frame by frame. |
 | `app/session/` | Live set state machine (set-up → countdown → live → summary), framing checks, spoken cues (Android TextToSpeech, max one form cue per 3 s). |
 | `app/ui/` | Compose screens: onboarding, camera permission, sign-in, Train, set-up, live session, set summary, History, Progress, Profile, Settings, Analyze a video. Colour tokens match the web and Expo apps. |

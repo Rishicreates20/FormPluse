@@ -46,8 +46,8 @@ no accounts yet, so the design's Profile and Sign-in screens are left out.
 | Set summary shaped like `exercise_sets` + `form_events` (downloadable JSON) | `Exercise.summary()` |
 
 The exercise logic is a line-by-line port of the Python engine in
-`../fitspot/`, including its tuned thresholds (lunge start 150°, shoulder
-press 118° / 150°), and `tests/logic.test.ts` ports `../tests/test_logic.py`.
+`../python/fitspot/`, including its tuned thresholds (lunge start 150°, shoulder
+press 118° / 150°), and `tests/logic.test.ts` ports `../python/tests/test_logic.py`.
 Change thresholds in both places until the Python engine is retired.
 
 ### Extras for a first beta
