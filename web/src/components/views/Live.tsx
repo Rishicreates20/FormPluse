@@ -11,7 +11,7 @@ import { newId, type SetRecord } from "@/lib/history";
 import { SIDES } from "@/lib/pose";
 import { PoseEngine, type ModelVariant } from "@/lib/poseEngine";
 import type { Settings } from "@/lib/settings";
-import { EXERCISE_CARD, EXERCISE_ORDER, jointsFor, leverFor, thresholdsOf, toTelemetry, type TelemetrySnapshot } from "@/lib/telemetry";
+import { EXERCISE_CARD, EXERCISE_ORDER, jointsFor, leverFor, pad2, thresholdsOf, toTelemetry, type TelemetrySnapshot } from "@/lib/telemetry";
 import { repTimeline, Tracker } from "@/lib/tracker";
 import { VoiceCoach } from "@/lib/voice";
 import { ActionButton, ExerciseSelectorCard, FramingGuide, LiveWorkoutHud, RomGaugeBar, SessionBar, SkeletonOverlay, type OverlayFit } from "../fp";
@@ -31,6 +31,16 @@ export function framingCopy(f: FramingCheck, locked: boolean, countdown: number 
   if (issue.includes("closer")) return { title: "Move closer", detail: "Body too small in frame" };
   if (issue.includes("side-on")) return { title: "Turn side-on", detail: "Facing the camera" };
   return { title: "Adjust camera", detail: issue.replace(/^Get /, "Need ").replace(/ in frame$/, "") };
+}
+
+/** Set inside a guided workout: fixed target, its own intro cue, skip instead of change movement. */
+export interface GuidedSet {
+  /** Shown in the session bar, e.g. "SET 2/6". */
+  label: string;
+  target: number;
+  /** Spoken when the camera locks on, before the countdown. */
+  intro: string;
+  onSkip: () => void;
 }
 
 export default function Live({ exercise, settings, setNumberFor, onSettings, onExit, onDone }: {
@@ -63,8 +73,9 @@ function Pick({ onExit }: { onExit: () => void }) {
   );
 }
 
-function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: {
+export function Session({ exercise, settings, setNumber, onSettings, onExit, onDone, guide }: {
   exercise: ExerciseId;
+  guide?: GuidedSet;
   settings: Settings;
   setNumber: number;
   onSettings: (p: Partial<Settings>) => void;
@@ -81,7 +92,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
   const startRef = useRef(0);
   const tRef = useRef(0);
   const finished = useRef(false);
-  const targetRef = useRef(0);
+  const targetRef = useRef(guide?.target ?? 0);
   const countdownRef = useRef<number | null>(null);
   const lmRef = useRef<OverlayPoint[] | null>(null);
   const ovRef = useRef<OverlayState | null>(null);
@@ -95,7 +106,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
   const [countdown, setCountdown] = useState<number | null>(null);
   const [setupAngle, setSetupAngle] = useState<number | null>(null);
   const [tel, setTel] = useState<TelemetrySnapshot | null>(null);
-  const [target, setTarget] = useState(0);
+  const [target, setTarget] = useState(guide?.target ?? 0);
 
   const go = (s: Stage) => {
     stageRef.current = s;
@@ -185,7 +196,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
         ovRef.current = { locked: isReady, angle, target: th.target, increasing: th.increasing, lever: leverFor(setupTracker, side), joints: jointsFor(setupTracker, side) };
         if (isReady && countdownRef.current == null) {
           countdownRef.current = now + COUNTDOWN_S * 1000;
-          voice.say("Ready. Starting in 3.", { force: true });
+          voice.say(guide ? `${guide.intro} Starting in 3.` : "Ready. Starting in 3.", { force: true });
         }
         if (!fr.ok && countdownRef.current != null && now < countdownRef.current - 500) countdownRef.current = null;
         if (countdownRef.current != null && now >= countdownRef.current) beginSet();
@@ -209,7 +220,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
           joints: jointsFor(tr, res.side),
         };
         if (uiTick) setTel(t);
-        if (targetRef.current && tr.exercise.reps >= targetRef.current && res.phase !== "ASCENDING") {
+        if (!finished.current && targetRef.current && tr.exercise.reps >= targetRef.current && res.phase !== "ASCENDING") {
           voice.say("Set complete", { force: true });
           finish();
         }
@@ -277,7 +288,14 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
             onEndSet={finish}
             onClose={onExit}
             joint={card.jointShort}
-          />
+          >
+            {guide && (
+              <div className="guide-chip micro" aria-live="polite">
+                <span>{guide.label}</span>
+                <span className="fp-secondary">TARGET {pad2(guide.target)}</span>
+              </div>
+            )}
+          </LiveWorkoutHud>
         ) : (
           <div className="live-setup">
             <SkeletonOverlay landmarksRef={lmRef} stateRef={ovRef} fitRef={fitRef} scrim style={{ position: "absolute", inset: 0 }} label="Pose skeleton for framing" />
@@ -305,6 +323,12 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
             {stage === "setup" && (
               <div className="live-sheet">
                 <div className="fp-glass fp-dock">
+                  {guide && (
+                    <div className="live-row micro">
+                      <span>WORKOUT</span>
+                      <span className="fp-primary">{guide.label} · {pad2(guide.target)} REPS</span>
+                    </div>
+                  )}
                   <RomGaugeBar label={card.jointShort} currentAngle={setupAngle} startAngle={th.start} targetAngle={th.target} increasing={th.increasing} />
                   <div className="live-row micro">
                     <span>VIEW</span>
@@ -316,7 +340,7 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
                       ))}
                     </div>
                   </div>
-                  <div className="live-row micro">
+                  {!guide && <div className="live-row micro">
                     <label htmlFor="fp-target">TARGET REPS · ENDS SET</label>
                     <div className="fp-seg micro">
                       <select id="fp-target" value={target} onChange={(e) => setTarget(Number(e.target.value))} className="fp-select-native">
@@ -327,15 +351,21 @@ function Session({ exercise, settings, setNumber, onSettings, onExit, onDone }: 
                         ))}
                       </select>
                     </div>
-                  </div>
+                  </div>}
                   {info.view === "side" && settings.view === "front" && <div className="micro fp-warn">{card.name} tracks best side-on</div>}
                 </div>
                 <ActionButton fullWidth disabled={!ready} onClick={beginSet}>
                   {ready ? (countdown ? `Start Set · ${countdown}` : "Start Set") : "Waiting for full body"}
                 </ActionButton>
-                <ActionButton variant="ghost" fullWidth href="#/live">
-                  Change movement
-                </ActionButton>
+                {guide ? (
+                  <ActionButton variant="ghost" fullWidth onClick={guide.onSkip}>
+                    Skip this set
+                  </ActionButton>
+                ) : (
+                  <ActionButton variant="ghost" fullWidth href="#/live">
+                    Change movement
+                  </ActionButton>
+                )}
               </div>
             )}
           </div>
