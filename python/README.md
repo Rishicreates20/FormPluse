@@ -143,7 +143,7 @@ Options:
 ## Web app, API and phone app
 
 The engine also runs behind a small REST API (`server/app.py`, FastAPI) that
-serves a static browser UI (`../web/index.html`) and an Expo phone app (`../prototypes/expo-app/`, an early prototype superseded by the native Android app in `../android/`). Upload a
+serves a plain HTML/JS UI (`server/static/`) and an Expo phone app (`../prototypes/expo-app/`, an early prototype superseded by the native Android app in `../android/`). Upload a
 workout video, the server counts reps and checks form with the same code as
 `main.py`, and you get the annotated video, the set summary, a dashboard and
 your history. Everything stays on the machine running the server.

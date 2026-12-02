@@ -9,8 +9,10 @@ are saved.
 
 Every push that touches `android/` builds on GitHub Actions
 (`.github/workflows/android.yml`). The APK is attached to the run as the
-`FormPulse-apk` artifact and published as a pre-release named
-`android-preview-<branch>` on the repo's Releases page. It is signed with a
+`FormPulse-apk` artifact. Builds from `main` are published as the
+[`android-latest`](https://github.com/Rishicreates20/FormPluse/releases/tag/android-latest)
+release ([direct APK link](https://github.com/Rishicreates20/FormPluse/releases/download/android-latest/FormPulse.apk));
+other branches publish a pre-release named `android-preview-<branch>`. It is signed with a
 debug key, so on the phone allow "Install unknown apps" for your browser or
 file manager. Android 9 (API 28) or newer.
 

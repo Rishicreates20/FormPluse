@@ -11,7 +11,7 @@ app, the WASM runtime (served from this app) and the pose model.
 cd web
 npm install        # also copies the MediaPipe WASM files into public/mediapipe
 npm run dev        # http://localhost:3000
-npm test           # 25 unit tests (FSM, faults, metrics, voice throttle, framing)
+npm test           # Vitest: engine, auto-detect, plans, progress maths
 npm run build
 ```
 
@@ -27,8 +27,9 @@ live set, set summary, History, Progress dashboard, Analyze a video
 desktops a sidebar. Routes are hash based (`#/train`, `#/session/squat`,
 `#/analyze`, ...). Camera screens always use the dark palette.
 
-History and settings are kept in this browser's `localStorage` only. There are
-no accounts yet, so the design's Profile and Sign-in screens are left out.
+History and settings live in this browser's `localStorage`. Signing in
+(email or Google, via Supabase Auth) syncs sets, plans and workouts to the
+cloud and across the web and Android apps.
 
 ## What's in it
 
