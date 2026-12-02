@@ -15,6 +15,8 @@ import VideoCheck from "./views/VideoCheck";
 import History from "./views/History";
 import SettingsView from "./views/SettingsView";
 import Account from "./views/Account";
+import Plans, { PlanEditor } from "./views/Plans";
+import Workout from "./views/Workout";
 
 export type Route =
   | { name: "home" }
@@ -23,13 +25,23 @@ export type Route =
   | { name: "history" }
   | { name: "settings" }
   | { name: "account" }
-  | { name: "summary"; id: string };
+  | { name: "summary"; id: string }
+  | { name: "plans" }
+  | { name: "plan-edit"; id?: string }
+  | { name: "workout"; planId: string };
 
 const EXERCISE_IDS = ["squat", "pushup", "curl", "press", "lunge"];
 
 export function parseHash(hash: string): Route {
-  const [name, arg] = hash.replace(/^#\/?/, "").split("/");
+  const [name, arg, arg2] = hash.replace(/^#\/?/, "").split("/");
   switch (name) {
+    case "plans":
+    case "workouts":
+      if (arg === "new") return { name: "plan-edit" };
+      if (arg === "edit" && arg2) return { name: "plan-edit", id: decodeURIComponent(arg2) };
+      return { name: "plans" };
+    case "workout":
+      return arg ? { name: "workout", planId: decodeURIComponent(arg) } : { name: "plans" };
     case "live":
     case "session":
     case "train":
@@ -54,7 +66,7 @@ export function parseHash(hash: string): Route {
 }
 
 export const href = (r: Route) =>
-  r.name === "home" ? "#/" : r.name === "live" ? `#/live${r.exercise ? "/" + r.exercise : ""}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
+  r.name === "plan-edit" ? (r.id ? `#/plans/edit/${r.id}` : "#/plans/new") : r.name === "workout" ? `#/workout/${r.planId}` : r.name === "home" ? "#/" : r.name === "live" ? `#/live${r.exercise ? "/" + r.exercise : ""}` : r.name === "summary" ? `#/summary/${r.id}` : `#/${r.name}`;
 
 export function go(r: Route) {
   window.location.hash = href(r);
@@ -62,6 +74,7 @@ export function go(r: Route) {
 
 export const NAV = [
   { label: "Live", href: "#/live" },
+  { label: "Plans", href: "#/plans" },
   { label: "Upload", href: "#/upload" },
   { label: "History", href: "#/history" },
   { label: "Settings", href: "#/settings" },
@@ -184,6 +197,20 @@ export default function App() {
     );
   }
 
+  if (route.name === "workout") {
+    return (
+      <Workout
+        key={route.planId}
+        planId={route.planId}
+        settings={settings}
+        user={user}
+        onSettings={updateSettings}
+        onSaveSet={save}
+        onExit={() => go({ name: "plans" })}
+      />
+    );
+  }
+
   if (route.name === "summary") {
     const rec = pending?.id === route.id ? pending : history.find((r) => r.id === route.id) ?? null;
     const saved = rec ? history.some((r) => r.id === rec.id) : false;
@@ -216,6 +243,14 @@ export default function App() {
     case "history":
       active = "History";
       body = <History history={history} signedIn={!!user} sync={sync} />;
+      break;
+    case "plans":
+      active = "Plans";
+      body = <Plans user={user} />;
+      break;
+    case "plan-edit":
+      active = "Plans";
+      body = <PlanEditor key={route.id ?? "new"} planId={route.id} user={user} />;
       break;
     case "settings":
       active = "Settings";
