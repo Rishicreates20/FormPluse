@@ -364,7 +364,7 @@ fun Divider() {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    TRAIN("Train", FpIcons.Pulse), HISTORY("History", FpIcons.Calendar), PROGRESS("Progress", FpIcons.Chart), PROFILE("Profile", FpIcons.User)
+    TRAIN("Train", FpIcons.Pulse), PLANS("Plans", FpIcons.Lines), HISTORY("History", FpIcons.Calendar), PROGRESS("Progress", FpIcons.Chart), PROFILE("Profile", FpIcons.User)
 }
 
 @Composable

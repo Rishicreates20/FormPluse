@@ -22,6 +22,9 @@ import com.formpulse.app.data.AppGraph
 import com.formpulse.app.ui.screens.AnalyzeScreen
 import com.formpulse.app.ui.screens.HistoryScreen
 import com.formpulse.app.ui.screens.PermissionScreen
+import com.formpulse.app.ui.screens.PlanEditorScreen
+import com.formpulse.app.ui.screens.PlansScreen
+import com.formpulse.app.ui.screens.WorkoutScreen
 import com.formpulse.app.ui.screens.ProfileScreen
 import com.formpulse.app.ui.screens.ProgressScreen
 import com.formpulse.app.ui.screens.SessionScreen
@@ -43,6 +46,8 @@ object Routes {
     const val ANALYZE = "analyze"
     fun session(t: ExerciseType) = "session/${t.name}"
     fun summary(id: Long) = "summary/$id"
+    fun workout(planId: String) = "workout/$planId"
+    fun planEdit(planId: String?) = "plan/${planId ?: "new"}"
     const val PENDING = -1L
 }
 
@@ -97,6 +102,31 @@ fun AppNav(startOnboarding: Boolean) {
                 }
             }
         }
+        composable("plan/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id")?.takeIf { it != "new" }
+            PlanEditorScreen(
+                planId = id,
+                onBack = { nav.popBackStack() },
+                onSaved = { saved, start ->
+                    nav.popBackStack()
+                    if (start) nav.navigate(Routes.workout(saved))
+                },
+            )
+        }
+        composable("workout/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("id") ?: ""
+            val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
+            FormPulseTheme(settings.theme, forceDark = true) {
+                SystemBars()
+                Box(Modifier.fillMaxSize().background(Fp.c.bg)) {
+                    WorkoutScreen(
+                        planId = id,
+                        onExit = { nav.popBackStack() },
+                        onOpenSet = { nav.navigate(Routes.summary(it)) },
+                    )
+                }
+            }
+        }
         composable(
             "summary/{id}",
             arguments = listOf(navArgument("id") { type = NavType.LongType }),
@@ -131,6 +161,11 @@ fun MainTabs(nav: NavHostController) {
                     onStart = { nav.navigate(Routes.session(it)) },
                     onSettings = { nav.navigate(Routes.SETTINGS) },
                     onAnalyze = { nav.navigate(Routes.ANALYZE) },
+                )
+                Tab.PLANS -> PlansScreen(
+                    onStart = { nav.navigate(Routes.workout(it)) },
+                    onEdit = { nav.navigate(Routes.planEdit(it)) },
+                    onNew = { nav.navigate(Routes.planEdit(null)) },
                 )
                 Tab.HISTORY -> HistoryScreen(onOpen = { nav.navigate(Routes.summary(it)) })
                 Tab.PROGRESS -> ProgressScreen(

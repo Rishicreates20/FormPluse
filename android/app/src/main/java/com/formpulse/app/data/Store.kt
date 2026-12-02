@@ -155,6 +155,8 @@ object AppGraph {
         private set
     lateinit var account: AccountStore
         private set
+    lateinit var plans: PlanStore
+        private set
 
     /** A finished set that hasn't been saved (or discarded) yet. */
     var pending: SetRecord? = null
@@ -179,6 +181,7 @@ object AppGraph {
         if (!::settings.isInitialized) {
             settings = SettingsStore(context.applicationContext)
             history = HistoryStore(context.applicationContext)
+            plans = PlanStore(context.applicationContext)
             account = AccountStore(context.applicationContext)
             account.syncInBackground()
         }

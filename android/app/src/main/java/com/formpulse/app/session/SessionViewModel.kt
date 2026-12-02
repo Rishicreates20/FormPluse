@@ -30,6 +30,9 @@ import kotlinx.coroutines.launch
 
 enum class Stage { SETUP, COUNTDOWN, LIVE, DONE }
 
+/** A set inside a guided workout: fixed target, intro cue, starts by itself once in frame. */
+data class GuidedSet(val label: String, val targetReps: Int, val intro: String)
+
 data class Framing(
     val hasPose: Boolean = false,
     val visibleCount: Int = 0,
@@ -63,6 +66,7 @@ data class SessionUi(
     val romStats: Map<String, Pair<Double, Double>> = emptyMap(),
     val error: String? = null,
     val savedId: Long? = null,
+    val guide: GuidedSet? = null,
 )
 
 class SessionViewModel(app: Application) : AndroidViewModel(app) {
@@ -86,10 +90,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private var initialised = false
     private var inFrameSince = 0L
 
-    fun start(type: ExerciseType) {
+    fun start(type: ExerciseType, guide: GuidedSet? = null) {
         if (initialised) return
         initialised = true
-        _ui.update { it.copy(type = type) }
+        _ui.update { if (guide != null) it.copy(type = type, guide = guide, targetReps = guide.targetReps) else it.copy(type = type) }
         try {
             tracker = PoseTracker(getApplication<Application>(), RunningMode.LIVE_STREAM, ::onFrame) { e ->
                 _ui.update { it.copy(error = e.message ?: "Pose tracking failed") }
@@ -120,6 +124,11 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     fun startCountdown() {
         if (_ui.value.stage != Stage.SETUP) return
         countdownJob = viewModelScope.launch {
+            _ui.value.guide?.let {
+                _ui.update { u -> u.copy(stage = Stage.COUNTDOWN, countdown = 3) }
+                voice.say(it.intro, force = true)
+                delay(2200)
+            }
             for (n in 3 downTo 1) {
                 _ui.update { it.copy(stage = Stage.COUNTDOWN, countdown = n) }
                 voice.say("$n", force = true)
@@ -150,6 +159,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         val framing = framing(f, cur.type)
         if (cur.stage != Stage.LIVE) {
             _ui.update { it.copy(frame = f, framing = framing) }
+            // Guided sets start by themselves after a second in frame.
+            if (cur.guide != null && cur.stage == Stage.SETUP) {
+                if (!framing.inFrame) inFrameSince = 0L
+                else if (inFrameSince == 0L) inFrameSince = f.timestampMs
+                else if (f.timestampMs - inFrameSince > 1000) {
+                    inFrameSince = 0L
+                    viewModelScope.launch { startCountdown() }
+                }
+            }
             return
         }
         val t = (f.timestampMs - liveStart).toDouble()
