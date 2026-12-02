@@ -1,0 +1,283 @@
+/* FormPulse — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --bg-canvas: #090a0b; /* App background and camera backdrop: obsidian matte, warm alabaster in light. Always dark on the live camera. */
+  --bg-surface: #111316; /* Cards, HUD readouts, summary blocks: elevated slate, pure paper in light. Always with a border-hairline border. */
+  --bg-surface-glass: #111316d9; /* Translucent overlays over video (85% slate, 88% paper) with backdrop-filter blur-glass: MetricTile on the HUD, the ROM dock. */
+  --bg-surface-selected: #16191d; /* Selected ExerciseSelectorCard ground. */
+  --bg-bar: #090a0bbf; /* Session bar over the camera (obsidian at 75%) with blur-glass. */
+  --bg-sunken: #ffffff0d; /* Recessed fills: StatusPill, the target badge, empty rep-bar wells, the scrubber track. */
+  --border-hairline: #ffffff1a; /* 1px structural border on every card, table divider and outlined control. Surfaces separate by borders, never shadows. */
+  --border-strong: #ffffff26; /* Secondary ActionButton border at rest. A hairline (1.5:1 in dark), not what makes the button legible: its label and fill do. */
+  --border-hover: #ffffff40; /* Outlined controls and unselected selector cards on hover. */
+  --border-active: #f4f4f2; /* 1px border of the selected ExerciseSelectorCard. */
+  --track: var(--border-hairline); /* Empty ROM gauge track. An alias of border-hairline. */
+  --text-primary: #f4f4f2; /* Headings, active rep digits, every live numeral. On bg-canvas, bg-surface, bg-surface-glass and bg-bar. */
+  --text-secondary: #a1a1aa; /* Metric labels, secondary readouts, coaching cues. On bg-canvas, bg-surface and bg-surface-glass. */
+  --text-muted: #71717a; /* Disabled states, timestamps, separators. Spec values read 3.9-4.1:1 in dark and 2.3-2.6:1 in light, so never put information a reader needs in this color. */
+  --cta-primary-bg: #f4f4f2; /* Primary ActionButton fill: Start Set, End Set, Save Set. Solid, high contrast, no glow. */
+  --cta-primary-text: #090a0b; /* Label on cta-primary-bg. */
+  --cta-primary-hover: #ffffff; /* Primary ActionButton fill on hover. */
+  --state-valid: #10b981; /* Target ROM reached (≤ 95°), clean rep: active lever, angle arc, ROM fill, clean rep bars, live dot, locked framing guide. Identical in both themes; 2.3:1 on alabaster, so pair it with a word on light screens. */
+  --state-valid-soft: #10b98126; /* Valid soft fill (15%): the clean-set line, valid badges. */
+  --state-valid-border: #10b98159; /* Valid border (35%) around state-valid-soft. */
+  --state-valid-ink: #34d399; /* Valid text: TARGET reached, ALIGNED, form score. On bg-canvas, bg-surface, bg-surface-glass and state-valid-soft. */
+  --state-warn: #f59e0b; /* Partial ROM (96°-125°), dim lighting: partial rep bars, a lever within 20% of a fault limit. Identical in both themes. */
+  --state-warn-soft: #f59e0b26; /* Warn soft fill (15%): the partial-rep badge. */
+  --state-warn-border: #f59e0b59; /* Warn border (35%). */
+  --state-warn-ink: #fbbf24; /* Partial text: the partial count, PARTIAL metric, badge labels. On bg-canvas, bg-surface, bg-surface-glass and state-warn-soft. */
+  --state-fault: #ef4444; /* Debounced fault (TORSO_LEAN, VALGUS): failing joint segment, faulted rep bars, 6px timeline fault dots. Signal coral, identical in both themes. */
+  --state-fault-soft: #ef444426; /* Fault soft fill (15%): the rep badge on a diagnostic row. */
+  --state-fault-border: #ef444459; /* Fault border (35%). */
+  --state-fault-ink: #f87171; /* Fault text and dots: torso over limit, VALGUS, badge labels. On bg-canvas, bg-surface, bg-surface-glass and state-fault-soft. */
+  --fault-banner-bg: #450a0ae6; /* FaultBanner ground (red-950 at 90%). */
+  --fault-banner-border: #ef444466; /* FaultBanner border (red-500 at 40%). */
+  --fault-banner-cue: #fee2e2; /* Uppercase cue on fault-banner-bg (CHEST UP). */
+  --fault-banner-detail: #fca5a5; /* Measurement on fault-banner-bg (Torso 52° (limit 45°)). */
+  --warn-banner-bg: #451a03e6; /* Amber FaultBanner ground for the live depth cue (SINK LOWER). */
+  --warn-banner-border: #f59e0b66; /* Amber FaultBanner border. */
+  --warn-banner-cue: #fef3c7; /* Uppercase cue on warn-banner-bg. */
+  --warn-banner-detail: #fcd34d; /* Measurement on warn-banner-bg (Knee 104° (target ≤ 95°)). */
+  --bone-neutral: #f4f4f28c; /* Non-primary skeleton limbs on video, 2px stroke, so the athlete's real body stays visible. */
+  --joint-ring: #f4f4f2d9; /* Ring stroke of tracked joints on video; the joint is filled with bg-canvas. */
+  --guide-idle: #f4f4f259; /* Framing guide brackets and ticks while the body is not locked (#F4F4F2 at 35%), 1.5px dashed. */
+  --scrim-0: #090a0b8c; /* Camera scrim stop at 0% (top): keeps the session bar legible over bright footage. */
+  --scrim-20: #090a0b0d; /* Camera scrim stop at 20%. */
+  --scrim-75: #090a0b1a; /* Camera scrim stop at 75%. */
+  --scrim-100: #090a0bd1; /* Camera scrim stop at 100% (bottom): seats the FaultBanner, ROM dock and End Set. */
+  --focus-ring: 0 0 0 2px #090a0b, 0 0 0 4px #f4f4f2; /* Keyboard focus on every control: a 2px ground-colour gap, then 2px of solid text-primary (box-shadow, so it follows the radius). */
+}
+[data-theme="light"] {
+  --bg-canvas: #f4f4f2;
+  --bg-surface: #ffffff;
+  --bg-surface-glass: #ffffffe0;
+  --bg-surface-selected: #f8fafc;
+  --bg-bar: #f4f4f2bf;
+  --bg-sunken: #f1f5f9;
+  --border-hairline: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-hover: #94a3b8;
+  --border-active: #0f172a;
+  --track: var(--border-hairline);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --cta-primary-bg: #0f172a;
+  --cta-primary-text: #ffffff;
+  --cta-primary-hover: #1e293b;
+  --state-valid-ink: #047857;
+  --state-warn-ink: #b45309;
+  --state-fault-ink: #b91c1c;
+  --fault-banner-bg: #fef2f2;
+  --fault-banner-border: #fca5a5;
+  --fault-banner-cue: #7f1d1d;
+  --fault-banner-detail: #b91c1c;
+  --warn-banner-bg: #fffbeb;
+  --warn-banner-border: #fcd34d;
+  --warn-banner-cue: #78350f;
+  --warn-banner-detail: #92400e;
+  --focus-ring: 0 0 0 2px #f4f4f2, 0 0 0 4px #0f172a;
+}
+:root {
+  --space-0_5: 2px; /* Label to value inside a tile; badge vertical padding. */
+  --space-1: 4px; /* Value to sublabel; rep bar to its labels. */
+  --space-1_5: 6px; /* Gap between rep bars; between pill dot and text. */
+  --space-2: 8px; /* Session bar gaps; metric grid gap; pill and badge horizontal padding. */
+  --space-2_5: 10px; /* Gap between the bottom HUD stack items; dot to cue. */
+  --space-3: 12px; /* Session bar vertical padding; MetricTile vertical padding. */
+  --space-3_5: 14px; /* MetricTile and FaultBanner horizontal padding; ActionButton vertical padding; selector card vertical padding. */
+  --space-4: 16px; /* Screen side gutter; selector card horizontal padding; strip padding. */
+  --space-5: 20px; /* Bottom inset of the HUD stack; between Set Review blocks. */
+  --space-6: 24px; /* Set Review vertical padding. */
+  --space-8: 32px; /* Home: between a section head and its content. */
+  --space-12: 48px; /* Home: hero padding and column gaps. */
+  --space-20: 80px; /* Home: between sections. */
+  --radius-xs: 2px; /* Rep bars, their wells, scrubber rep blocks. */
+  --radius-sm: 4px; /* Badges (target, SIDE/FRONT, rep numbers), the angle label on video. */
+  --radius-md: 6px; /* The logo tile; square ghost buttons in the session bar. */
+  --radius-lg: 8px; /* Cards, MetricTile, FaultBanner, the ROM dock, ActionButton, selector cards, clip tiles. */
+  --radius-full: 9999px; /* StatusPill, status dots, the ROM track, fault dots. */
+  --blur-glass: 12px; /* backdrop-filter: blur() on bg-surface-glass and bg-bar (Tailwind backdrop-blur-md). */
+  --icon-size: 16px; /* Every icon (Tailwind w-4 h-4). */
+  --icon-stroke: 1.75; /* Icon stroke width. Never filled icons. */
+  --overlay-bone: 2px; /* Neutral bone stroke width (bone-neutral). */
+  --overlay-lever: 3px; /* Stroke width of the tracked lever (hip-knee-ankle for squat). */
+  --overlay-arc: 2px; /* Angle arc stroke width. */
+  --overlay-arc-radius: 26px; /* Angle arc radius at the vertex joint. */
+  --overlay-joint: 3.5px; /* Radius of a tracked joint dot. */
+  --overlay-joint-active: 5px; /* Radius of the vertex joint (the knee for squat). */
+  --overlay-label-height: 22px; /* Height of the angle label pill beside the vertex. */
+  --overlay-visibility-min: 0.6; /* Landmarks below this visibility are not drawn. */
+  --guide-stroke: 1.5px; /* Framing guide bracket and tick stroke, dashed 6 4 until locked. */
+  --guide-lock-visibility: 0.75; /* Every one of the 33 landmarks must exceed this visibility before the framing guide locks to state-valid. */
+  --font-sans: "Aeromove Demo Regular", Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Rexa Bold Demo", Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Aeromove Demo Regular", Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-accent: Gopron, Geist, ui-sans-serif, system-ui, sans-serif;
+  --text-rep-hero: 700 48px/1 var(--font-mono); /* Live valid-rep readout (MetricTile size hero). Zero-padded, tabular-nums. */
+  --text-title: 400 20px/1.25 var(--font-heading); /* Page and modal titles in Aeromove: Set Review header, HISTORY. */
+  --text-section-header: 400 11px/1.4 var(--font-sans); /* Uppercase labels over a value or block: VALID REPS, FORM DIAGNOSTICS, MetricTile labels. */
+  --text-live-angle: 600 13px/1.2 var(--font-mono); /* Live joint angles, timers and tempos inline: the ROM dock readout, the session timer. */
+  --text-body: 400 14px/1.45 var(--font-sans); /* Diagnostic descriptions and settings labels. Use weight 500 for a settings label. */
+  --text-micro-pill: 400 10px/1.2 var(--font-sans); /* StatusPill and badges: ON-DEVICE · 60 FPS, TARGET ≤ 95°, SIDE. Uppercase. */
+  --text-score: 700 30px/36px var(--font-mono); /* Form score on Set Review. */
+  --text-metric: 700 20px/28px var(--font-mono); /* MetricTile value at size sm. */
+  --text-selector-name: 400 14px/20px var(--font-sans); /* Exercise name in an ExerciseSelectorCard. Uppercase. */
+  --text-label: 400 12px/16px var(--font-sans); /* Session bar title, FaultBanner cue, diagnostic titles. */
+  --text-data: 400 12px/16px var(--font-sans); /* Measured details and readouts beside a label. */
+  --text-cta: 400 12px/16px var(--font-sans); /* ActionButton labels. Uppercase. */
+  --text-micro: 400 11px/16px var(--font-sans); /* MetricTile sublabels, ROM dock footer, rep badges, scrubber times. */
+  --text-tick: 400 9px/12px var(--font-mono); /* Angle labels above rep bars. Never smaller. */
+  --text-display: 400 56px/1.02 var(--font-display); /* The Home hero line and the cover name, in Rexa Bold. One per page. */
+  --text-headline: 400 28px/1.2 var(--font-heading); /* Section heads on Home, in Aeromove. */
+  --text-lead: 400 17px/26px var(--font-sans); /* The hero subline, at most 60 characters a line. */
+  --text-wordmark: italic 400 18px/1 var(--font-accent); /* The wordmark beside the logo mark, uppercase, in Gopron Italic. */
+}
+.rep-hero {
+  font-family: var(--font-mono);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.title {
+  font-family: var(--font-heading);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: 0em;
+}
+.section-header {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+}
+.live-angle {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.micro-pill {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+.score {
+  font-family: var(--font-mono);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.metric {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.selector-name {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0.025em;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+}
+.data {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.cta {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+}
+.micro {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.tick {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.display {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 1.02;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.headline {
+  font-family: var(--font-heading);
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 400;
+  letter-spacing: 0em;
+}
+.lead {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.wordmark {
+  font-family: var(--font-accent);
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+@font-face {
+  font-family: "Rexa Bold Demo";
+  src: url("fonts/RexaBoldDemo-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gopron";
+  src: url("../_blob/70bb7711fa1377de77921f98b60f41d0") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aeromove Demo Regular";
+  src: url("../_blob/fd29730ed0b533cb8f2286acbc516d13") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

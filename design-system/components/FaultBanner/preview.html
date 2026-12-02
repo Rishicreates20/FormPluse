@@ -1,0 +1,12 @@
+<!-- @dsCard group="Primitives" height=150 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FaultBanner · preview</title></head>
+<body class="fp-stage">
+<div class="fp-col" id="root" style="max-width:420px"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, h(F.FaultBanner, { cue: 'CHEST UP', detail: 'Torso 52\u00b0 (limit 45\u00b0)' }), h(F.FaultBanner, { tone: 'warn', cue: 'SINK LOWER', detail: 'Knee 104\u00b0 (target \u2264 95\u00b0)' }), h(F.FaultBanner, { cue: 'PUSH KNEES OUT', detail: 'Knee cave detected' })));
+</script>
+</body>
+</html>

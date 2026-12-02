@@ -1,0 +1,15 @@
+<!-- @dsCard group="Screens" height=900 width=560 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SetSummary · preview</title>
+<style>
+body { background: var(--bg-canvas); }
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(F.SetSummary, { exercise: 'squat', setNumber: 3, durationSec: 72, formScore: 75, reps: F.demo.sampleReps }));
+</script>
+</body>
+</html>

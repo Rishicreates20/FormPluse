@@ -1,0 +1,24 @@
+<!-- @dsCard group="Camera" height=380 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SkeletonOverlay · preview</title>
+<style>
+body { background: var(--bg-canvas); }
+.ov-row { display: flex; gap: var(--space-3); padding: var(--space-4); }
+.ov { width: 196px; height: 348px; border-radius: var(--radius-lg); border: 1px solid var(--border-hairline); overflow: hidden; background: var(--bg-canvas); }
+</style></head>
+<body>
+<div class="ov-row"><div class="ov" id="a"></div><div class="ov" id="b"></div><div class="ov" id="c"></div></div>
+<script>
+  var F = window.FormPulse, h = React.createElement;
+var A = 9 / 16;
+  function frame(knee, lean, fault) {
+    var p = F.demo.squatPose(knee, lean, A);
+    return h(F.SkeletonOverlay, { landmarks: p.image, angle: knee, targetAngle: 95, fault: fault, scrim: true });
+  }
+  ReactDOM.createRoot(document.getElementById('a')).render(frame(150, 0.36, false));
+  ReactDOM.createRoot(document.getElementById('b')).render(frame(91, 0.36, false));
+  ReactDOM.createRoot(document.getElementById('c')).render(frame(92, 0.48, true));
+</script>
+</body>
+</html>
