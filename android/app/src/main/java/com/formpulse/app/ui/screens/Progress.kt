@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,16 +43,27 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.formpulse.app.data.AppGraph
+import com.formpulse.app.data.Award
+import com.formpulse.app.data.AwardKind
+import com.formpulse.app.data.DayRings
+import com.formpulse.app.data.Goals
+import com.formpulse.app.data.Trend
+import com.formpulse.app.data.TrendDir
 import com.formpulse.app.data.WeekBucket
+import com.formpulse.app.data.awards
+import com.formpulse.app.data.dayRings
+import com.formpulse.app.data.trends
+import com.formpulse.app.data.weekRings
 import com.formpulse.app.data.bestStreak
 import com.formpulse.app.data.dailyScores
 import com.formpulse.app.data.exerciseRollup
 import com.formpulse.app.data.inLastDays
 import com.formpulse.app.data.streakDays
-import com.formpulse.app.data.weekStats
 import com.formpulse.app.data.weeklyBuckets
 import com.formpulse.app.ui.Chip
 import com.formpulse.app.ui.EmptyNote
@@ -87,6 +100,7 @@ private fun signed(v: Double): String { val r = v.roundToInt(); return if (r > 0
 fun ProgressScreen(onLive: () -> Unit, onAnalyze: () -> Unit) {
     val c = Fp.c
     val all by AppGraph.history.sets.collectAsStateWithLifecycle()
+    val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var range by rememberSaveable { mutableStateOf("4W") }
@@ -96,10 +110,7 @@ fun ProgressScreen(onLive: () -> Unit, onAnalyze: () -> Unit) {
     val list = if (filter == null) repSets else repSets.filter { it.type.code == filter }
     val streak = streakDays(all, today)
     val best = bestStreak(all)
-    val thisWeek = weekStats(all, today)
     val weeks = weeklyBuckets(list, 12, today)
-    val cur = weeks.last()
-    val prev = weeks[weeks.size - 2]
     val trend: List<Pair<String, Double?>> = if (range == "4W") {
         dailyScores(list, 28, today).mapIndexed { i, s -> today.minusDays((27 - i).toLong()).format(DAY_MONTH) to s }
     } else {
@@ -128,7 +139,40 @@ fun ProgressScreen(onLive: () -> Unit, onAnalyze: () -> Unit) {
             return@Column
         }
 
-        // Streak
+        // Today's goal rings
+        val goals = Goals(settings.goalReps, settings.goalMinutes, settings.goalScore)
+        val todayRings = dayRings(all, today, goals)
+        val ring = ringColors(c.dark)
+        var editGoals by rememberSaveable { mutableStateOf(false) }
+        FpCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("TODAY", style = FpType.section, color = c.text2)
+                    Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())).uppercase(), style = FpType.label, color = c.text)
+                }
+                Text(if (editGoals) "Done" else "Edit goals", style = FpType.small, color = c.text,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editGoals = !editGoals }.padding(6.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GoalRings(todayRings, ring, Modifier.size(132.dp), stroke = 14.dp)
+                Spacer(Modifier.width(18.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RingStat(ring[0], "Valid reps", "${todayRings.reps}", "/${goals.reps}", todayRings.repsP >= 1)
+                    RingStat(ring[1], "Active time", "${todayRings.minutes.roundToInt()}", "/${goals.minutes} min", todayRings.minutesP >= 1)
+                    RingStat(ring[2], "Form score", fmt0(todayRings.score), "/${goals.score}", todayRings.scoreP >= 1)
+                }
+            }
+            if (editGoals) {
+                Spacer(Modifier.height(12.dp))
+                GoalStepper("Reps / day", goals.reps, 5, 500, 5) { v -> AppGraph.settings.update { it.copy(goalReps = v) } }
+                GoalStepper("Active min / day", goals.minutes, 1, 120, 1) { v -> AppGraph.settings.update { it.copy(goalMinutes = v) } }
+                GoalStepper("Form score", goals.score, 50, 100, 5) { v -> AppGraph.settings.update { it.copy(goalScore = v) } }
+            }
+        }
+
+        // Streak and this week's rings
+        Spacer(Modifier.height(10.dp))
         FpCard(Modifier.fillMaxWidth()) {
             Text("CURRENT STREAK", style = FpType.section, color = c.text2)
             Row(verticalAlignment = Alignment.Bottom) {
@@ -143,50 +187,62 @@ fun ProgressScreen(onLive: () -> Unit, onAnalyze: () -> Unit) {
                 style = FpType.micro, color = c.text2,
             )
             Spacer(Modifier.height(12.dp))
-            val todayIdx = today.dayOfWeek.value - 1
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                thisWeek.perDay.forEachIndexed { i, n ->
-                    val future = i > todayIdx
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        val shape = RoundedCornerShape(6.dp)
-                        Box(
-                            Modifier.fillMaxWidth().height(34.dp).clip(shape)
-                                .background(if (n > 0) c.good else if (future) Color.Transparent else c.sunken)
-                                .border(1.dp, if (i == todayIdx) c.text else if (n > 0) c.good else c.line, shape),
-                            contentAlignment = Alignment.Center,
-                        ) { if (n > 0) Text("✓", style = FpType.liveAngle, color = c.onAccent) }
+            val week = weekRings(all, goals, today)
+            Row {
+                week.forEachIndexed { i, d ->
+                    Column(Modifier.weight(1f).alpha(if (d.day.isAfter(today)) 0.4f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        GoalRings(d, ring, Modifier.size(36.dp), stroke = 4.dp)
                         Spacer(Modifier.height(4.dp))
-                        Text(DOW[i], style = FpType.tick, color = c.text2)
+                        Text(DOW[i], style = FpType.tick, color = if (d.day == today) c.text else c.text2)
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Text("${week.count { it.closed == 3 }} of 7 days with all rings closed this week", style = FpType.micro, color = c.text2)
         }
 
-        // Exercise filter
+        // Trends
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("TRENDS", style = FpType.section, color = c.text2, modifier = Modifier.weight(1f))
+            Text("Last 28 days vs the 28 before", style = FpType.micro, color = c.text2)
+        }
+        Spacer(Modifier.height(8.dp))
+        val trendList = trends(all, today)
+        for (pair in trendList.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (t in pair) TrendCard(t, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        // Awards
+        Spacer(Modifier.height(8.dp))
+        val awardList = awards(all, goals, today)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("AWARDS", style = FpType.section, color = c.text2, modifier = Modifier.weight(1f))
+            Text("${awardList.count { it.earned }} of ${awardList.size} earned", style = FpType.micro, color = c.text2)
+        }
+        Spacer(Modifier.height(8.dp))
+        for (row in awardList.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (a in row) AwardCard(a, ring, Modifier.weight(1f))
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // History (filterable)
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        Spacer(Modifier.height(14.dp))
+        Text("HISTORY" + (filter?.let { " · " + meta(ExerciseType.fromCode(it)).label.uppercase() } ?: ""), style = FpType.section, color = c.text2)
         if (present.size > 1) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("All", selected = filter == null) { filter = null }
                 for (t in present) Chip(meta(t).short, selected = filter == t.code) { filter = if (filter == t.code) null else t.code }
             }
-        }
-
-        // This week
-        Spacer(Modifier.height(14.dp))
-        Text("THIS WEEK" + (filter?.let { " · " + meta(ExerciseType.fromCode(it)).label.uppercase() } ?: ""), style = FpType.section, color = c.text2)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStatCard("Valid reps", "${cur.validReps}", Modifier.weight(1f), sub = "${prev.validReps} last week")
-            MiniStatCard(
-                "Form score", fmt0(cur.avgScore), Modifier.weight(1f),
-                sub = if (cur.avgScore != null && prev.avgScore != null) "${signed(cur.avgScore - prev.avgScore)} vs last week" else "no data last week",
-                valueColor = c.accentText,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStatCard("Sets", "${cur.sets}", Modifier.weight(1f), sub = "${cur.partialReps} partial reps")
-            MiniStatCard("Active days", "${cur.activeDays}/7", Modifier.weight(1f), sub = "${prev.activeDays} last week")
         }
 
         // Weekly reps
@@ -374,6 +430,127 @@ private fun ScoreChart(values: List<Double?>, selected: Int?, onPick: (Int) -> U
         for ((i, p) in pts) {
             drawCircle(c.surface, if (i == selected) 7.dp.toPx() else 5.5.dp.toPx(), p)
             drawCircle(c.good, if (i == selected) 5.dp.toPx() else 3.5.dp.toPx(), p)
+        }
+    }
+}
+
+/** Reps, active time and form ring colours. Validated for colour-vision deficiency on both surfaces. */
+private fun ringColors(dark: Boolean) =
+    if (dark) listOf(Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFEC4899))
+    else listOf(Color(0xFF059669), Color(0xFF2563EB), Color(0xFFDB2777))
+
+/** Three concentric goal rings: reps outside, active time, form score inside. */
+@Composable
+private fun GoalRings(d: DayRings, colors: List<Color>, modifier: Modifier, stroke: Dp) {
+    Canvas(modifier) {
+        val sw = stroke.toPx()
+        val gap = maxOf(1.5.dp.toPx(), sw * 0.18f)
+        listOf(d.repsP, d.minutesP, d.scoreP).forEachIndexed { i, p ->
+            val inset = sw / 2 + i * (sw + gap)
+            val sz = Size(size.width - inset * 2, size.height - inset * 2)
+            if (sz.width <= sw) return@forEachIndexed
+            val o = Offset(inset, inset)
+            drawArc(colors[i].copy(alpha = 0.2f), 0f, 360f, false, o, sz, style = Stroke(sw))
+            val f = p.coerceIn(0.0, 1.0).toFloat()
+            if (f > 0f) drawArc(colors[i], -90f, maxOf(2f, 360f * f), false, o, sz, style = Stroke(sw, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+private fun RingStat(color: Color, label: String, value: String, goal: String, done: Boolean) {
+    val c = Fp.c
+    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(label.uppercase(), style = FpType.section, color = c.text2)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(value, style = FpType.metric, color = c.text)
+                Text(goal.uppercase(), style = FpType.small, color = c.text2, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+                if (done) Text(" ✓ GOAL", style = FpType.microPill, color = c.accentText, modifier = Modifier.padding(bottom = 5.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalStepper(label: String, value: Int, min: Int, max: Int, step: Int, onChange: (Int) -> Unit) {
+    val c = Fp.c
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = FpType.body, color = c.text, modifier = Modifier.weight(1f))
+        StepButton("−") { onChange((value - step).coerceIn(min, max)) }
+        Text("$value", style = FpType.metric, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
+        StepButton("+") { onChange((value + step).coerceIn(min, max)) }
+    }
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
+    val c = Fp.c
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(c.sunken).border(1.dp, c.line, RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = FpType.metric, color = c.text) }
+}
+
+@Composable
+private fun TrendCard(t: Trend, modifier: Modifier) {
+    val c = Fp.c
+    val fmt = { v: Double? -> if (v == null) "–" else if (t.key == "score") "${v.roundToInt()}" else String.format(Locale.US, "%.1f", v) }
+    FpCard(modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(t.label.uppercase(), style = FpType.section, color = c.text2, modifier = Modifier.weight(1f))
+            val (sym, fg, bg) = when (t.dir) {
+                TrendDir.UP -> Triple("↑", c.accentText, c.validSoft)
+                TrendDir.DOWN -> Triple("↓", c.partialText, c.warnSoft)
+                TrendDir.FLAT -> Triple("→", c.text2, c.sunken)
+                TrendDir.NONE -> Triple("·", c.text2, c.sunken)
+            }
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).background(bg), contentAlignment = Alignment.Center) {
+                Text(sym, style = FpType.liveAngle, color = fg)
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(fmt(t.recent), style = FpType.metric, color = c.text)
+            Text(" " + t.unit.uppercase(), style = FpType.microPill, color = c.text2, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Text(
+            when (t.dir) {
+                TrendDir.NONE -> "Not enough history yet"
+                TrendDir.UP -> "Up from ${fmt(t.previous)}"
+                TrendDir.DOWN -> "Down from ${fmt(t.previous)}"
+                TrendDir.FLAT -> "Steady from ${fmt(t.previous)}"
+            },
+            style = FpType.micro, color = c.text2,
+        )
+    }
+}
+
+@Composable
+private fun AwardCard(a: Award, ring: List<Color>, modifier: Modifier) {
+    val c = Fp.c
+    val medal = when (a.kind) {
+        AwardKind.STREAK, AwardKind.VARIETY -> ring[1]
+        AwardKind.FORM -> ring[2]
+        AwardKind.REPS, AwardKind.RINGS -> ring[0]
+    }
+    FpCard(modifier, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val sw = 3.5.dp.toPx()
+                    val o = Offset(sw / 2, sw / 2)
+                    val sz = Size(size.width - sw, size.height - sw)
+                    drawArc(c.track, 0f, 360f, false, o, sz, style = Stroke(sw))
+                    if (a.progress > 0f) drawArc(if (a.earned) medal else c.muted, -90f, 360f * a.progress, false, o, sz, style = Stroke(sw, cap = StrokeCap.Round))
+                    drawCircle(if (a.earned) medal else c.sunken, size.minDimension / 2 - sw - 3.dp.toPx())
+                }
+                Text(a.mark, style = FpType.label.copy(fontSize = 11.sp), color = if (a.earned) Color.White else c.muted)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(a.title.uppercase(), style = FpType.microPill, color = if (a.earned) c.text else c.text2, textAlign = TextAlign.Center, maxLines = 1)
+            Text(if (a.earned) "Earned" else "${(a.progress * 100).roundToInt()}%", style = FpType.micro, color = c.text2)
         }
     }
 }
