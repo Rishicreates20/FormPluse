@@ -133,6 +133,8 @@ body { margin: 0; font-family: var(--font-sans); -webkit-font-smoothing: antiali
 .fp-note { padding: var(--space-3) var(--space-3_5); border-radius: var(--radius-lg); border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-secondary); }
 .fp-note.is-fault { border-color: var(--state-fault-border); background: var(--state-fault-soft); color: var(--state-fault-ink); }
 .fp-note.is-valid { border-color: var(--state-valid-border); background: var(--state-valid-soft); color: var(--state-valid-ink); }
+.auth-or { display: flex; align-items: center; gap: var(--space-3); text-transform: uppercase; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--border-hairline); }
 .fp-link { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 .fp-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-xs); }
 

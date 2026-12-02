@@ -96,6 +96,7 @@ export default function App() {
   // Accounts: restore the session, then merge this browser's history with the cloud.
   useEffect(() => {
     const db = supabase();
+    if (/[?&#]error(_description)?=/.test(window.location.search + window.location.hash)) setRoute({ name: "account" });
     let fromEmailLink = /[?&](code|token_hash)=/.test(window.location.search);
     const onUser = async (u: User | null) => {
       if (u && fromEmailLink) {

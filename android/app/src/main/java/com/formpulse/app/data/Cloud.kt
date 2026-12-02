@@ -1,6 +1,8 @@
 package com.formpulse.app.data
 
 import android.content.Context
+import android.net.Uri
+import android.util.Base64
 import com.formpulse.engine.ExerciseType
 import com.formpulse.engine.SetSummary
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Instant
 import java.time.OffsetDateTime
 import kotlin.math.abs
@@ -54,6 +58,9 @@ object Supabase {
     const val URL = "https://lbwqdgoiuluawefnmdqq.supabase.co"
     const val KEY = "sb_publishable_GFG27wUgeYbVT-WOSj78CA_2K3w0Lbj"
     const val SITE = "https://formpulse-pink.vercel.app/"
+
+    /** Where Google sign-in and email links return to (manifest intent filter on MainActivity). */
+    const val CALLBACK = "formpulse://auth-callback"
 }
 
 @Serializable
@@ -132,6 +139,105 @@ class AccountStore(context: Context) {
         _sync.value = SyncState()
         prefs.edit().remove("lastSync").apply()
         scope.launch { runCatching { http("POST", "/auth/v1/logout", null, s.accessToken) } }
+    }
+
+    // ------------------------------------------- browser sign-in (Google, email link)
+    // Both use Supabase's PKCE flow: the app keeps a secret verifier, the browser
+    // comes back to formpulse://auth-callback?code=..., and the code is swapped
+    // for a session. Accounts are matched by email, so Google and password
+    // sign-ins for the same address land in the same account.
+
+    private val _authError = MutableStateFlow<String?>(null)
+    /** Last failure from a Google or email-link sign-in, shown on the sign-in screen. */
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    fun clearAuthError() { _authError.value = null }
+
+    /** URL to open in the browser to sign in with Google. */
+    fun googleSignInUrl(): String {
+        val challenge = newPkceChallenge()
+        return "${Supabase.URL}/auth/v1/authorize?provider=google&redirect_to=${enc(Supabase.CALLBACK)}" +
+            "&code_challenge=$challenge&code_challenge_method=s256"
+    }
+
+    /** Email a one-tap sign-in link (creates the account if the email is new). */
+    suspend fun sendMagicLink(email: String) {
+        val body = buildJsonObject {
+            put("email", email.trim()); put("create_user", true)
+            put("code_challenge", newPkceChallenge()); put("code_challenge_method", "s256")
+        }
+        request("POST", "/auth/v1/otp?redirect_to=${enc(Supabase.CALLBACK)}", body, auth = false)
+    }
+
+    fun isAuthCallback(uri: Uri?): Boolean = uri?.scheme == "formpulse" && uri.host == "auth-callback"
+
+    /** Finish a browser sign-in when the app is opened from the callback link. */
+    fun handleAuthCallback(uri: Uri) {
+        scope.launch {
+            try {
+                completeAuthCallback(uri)
+                _authError.value = null
+            } catch (e: Exception) {
+                _authError.value = e.message ?: "Sign-in failed. Try again."
+                return@launch
+            }
+            runCatching { syncNow() }
+        }
+    }
+
+    private suspend fun completeAuthCallback(uri: Uri) {
+        val params = HashMap<String, String>()
+        for (part in listOfNotNull(uri.encodedQuery, uri.encodedFragment)) {
+            for (kv in part.split("&")) {
+                val i = kv.indexOf('=')
+                if (i > 0) params[Uri.decode(kv.substring(0, i))] = Uri.decode(kv.substring(i + 1).replace("+", " "))
+            }
+        }
+        params["error_description"]?.let { throw CloudException(friendlyAuthError(it)) }
+        params["error"]?.let { throw CloudException(friendlyAuthError(it)) }
+        val code = params["code"]
+        if (code != null) {
+            val verifier = prefs.getString("pkce", null)
+                ?: throw CloudException("This link was opened on a different phone or already used. Request a new one here.")
+            val body = buildJsonObject { put("auth_code", code); put("code_verifier", verifier) }
+            val res = try {
+                request("POST", "/auth/v1/token?grant_type=pkce", body, auth = false)
+            } catch (e: CloudException) {
+                throw CloudException(friendlyAuthError(e.message ?: ""))
+            }
+            prefs.edit().remove("pkce").apply()
+            saveSession(parseSession(res.jsonObject))
+            return
+        }
+        // Older implicit-flow links carry the tokens directly.
+        val access = params["access_token"] ?: throw CloudException("Sign-in didn't finish. Try again.")
+        val user = http("GET", "/auth/v1/user", null, access).jsonObject
+        saveSession(parseSession(buildJsonObject {
+            put("access_token", access)
+            put("refresh_token", params["refresh_token"] ?: "")
+            put("expires_in", params["expires_in"]?.toLongOrNull() ?: 3600L)
+            put("user", user)
+        }))
+    }
+
+    private fun friendlyAuthError(raw: String): String = when {
+        raw.contains("flow state", true) || raw.contains("code verifier", true) ->
+            "This link was opened on a different phone or already used. Request a new one here."
+        raw.contains("expired", true) || raw.contains("invalid", true) -> "That link has expired. Request a new one."
+        raw.contains("provider is not enabled", true) || raw.contains("Unsupported provider", true) ->
+            "Google sign-in isn't switched on yet. Use email for now."
+        raw.contains("access_denied", true) -> "Sign-in was cancelled."
+        else -> raw.replaceFirstChar { it.uppercase() }
+    }
+
+    /** Make and remember a PKCE verifier; returns its S256 challenge. */
+    private fun newPkceChallenge(): String {
+        val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
+        val flags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        val verifier = Base64.encodeToString(bytes, flags)
+        prefs.edit().putString("pkce", verifier).commit()
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        return Base64.encodeToString(digest, flags)
     }
 
     private fun parseSession(o: JsonObject): AuthSession {
